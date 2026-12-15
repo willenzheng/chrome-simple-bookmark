@@ -1,156 +1,451 @@
-# 📌 标签书签管理器
+# 我的书签
 
-一个Chrome浏览器插件，用标签管理浏览器书签，让书签分类更灵活高效。
+接管 Chrome 新标签页的书签管理器：把书签标题里的 `#标签` 当作标签，
+用左侧标签栏筛选，右侧用瀑布流卡片展示。
 
-## ✨ 功能特性
+技术栈：**React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui + Vite**。
 
-1. **新标签页显示** - 打开新标签页时自动显示插件主页
-2. **书签展示** - 返显浏览器中的所有书签
-3. **两栏布局** - 左栏显示标签，右栏显示书签列表
-4. **标签筛选** - 点击左侧标签快速筛选对应的书签
-5. **分页显示** - 书签列表支持分页（每页12个）
-6. **灵活标签** - 在书签名字后添加 `#标签名` 来为书签添加标签
-9. **新增标签** - 鼠标悬停书签卡片时可直接输入新标签并回车添加
-7. **自动提取** - 自动从书签名字中提取并识别标签
-8. **搜索功能** - 可搜索书签名称、标签和URL
-9. **实时更新** - 书签变化时自动刷新
+> 2.0 是对 1.0（零构建的原生 JS 版）的重写，功能等价。
+> 1.0 的源码不在本仓库里，归档在 `../chrome-tag-bookmark-v1-archive/`
+> —— 那个目录自带 `manifest.json` 和 `img/`，可以独立作为扩展加载。
 
-## 🚀 安装方式
+## 怎么加载
 
-### 方法一：本地加载（开发者模式）
-1. 打开 Chrome 浏览器
-2. 在地址栏输入 `chrome://extensions/`
-3. 启用右上角的「开发者模式」
-4. 点击「加载已解压的扩展程序」
-5. 选择本插件的文件夹
-6. 完成！
-
-### 方法二：Chrome 应用店
-（需要发布到Chrome应用店）
-
-## 📖 使用指南
-
-### 添加标签到书签
-
-在书签名称后添加 `#标签名`，可以添加多个标签，例如：
-
-- `Google #搜索 #工具`
-- `GitHub #开发 #代码`
-- `MDN文档 #编程 #参考`
-
-### 查看书签
-
-1. 打开新标签页，插件主页自动显示
-2. 左侧显示所有标签及其对应的书签数量
-3. 点击"全部书签"查看所有书签
-4. 点击具体标签筛选该分类的书签
-
-### 搜索书签
-
-在顶部搜索框输入：
-- 书签名称的关键字
-- 标签名称
-- 网址关键字
-
-搜索会实时过滤匹配的书签。
-
-### 标签丸操作
-
-在书签卡片中，每个标签都显示为标签丸（#tag）：
-- 点击标签丸可直接筛选该标签的书签
-- 悬停时会高亮显示
-
-### 分页导航
-
-- 书签列表默认每页显示12个
-- 页码按钮位于列表底部
-- 支持上一页、下一页、页码直跳
-
-## 📁 项目结构
-
-```
-chrome-tag-bookmark/
-├── manifest.json      # 插件配置文件
-├── index.html         # 插件主页
-├── main.js            # 核心业务逻辑
-├── style.css          # 样式表
-├── README.md          # 本文件
-└── img/
-    └── icon_bookmark.png  # 插件图标
+```bash
+npm install
+npm run build      # 产物在 dist/
 ```
 
-## 🔧 技术栈
+然后打开 `chrome://extensions` → 打开「开发者模式」→「加载已解压的扩展程序」→ 选择
+**`dist/`** 目录。
 
-- **HTML5** - 结构
-- **CSS3** - 样式和布局
-- **JavaScript ES6** - 业务逻辑
-- **Chrome Bookmarks API** - 书签访问
+> ⚠️ 它声明了 `chrome_url_overrides.newtab`，会顶掉新标签页。
+> 想回到 1.0，把这里的扩展移除，再去加载归档目录即可。
 
-## 🎨 界面特点
+`manifest.json` 和 `img/` 在项目根目录，构建时由 `vite.config.ts` 里的
+`chromeExtensionAssets` 插件复制进 `dist/` —— 只需要维护根目录那一份清单。
 
-- 现代化的Material Design风格
-- 蓝色主题（Chrome官方配色）
-- 响应式网格布局
-- 流畅的交互动画
-- 深色边框和阴影提升视觉层次
+## 开发
 
-## 💡 使用建议
+```bash
+npm run dev        # 普通网页里跑，没有 chrome.bookmarks API（页面会提示），
+                   # 适合调 UI 和样式
+npm run build      # tsc 类型检查 + 打包
+npm run lint       # oxlint
+```
 
-### 标签命名规范
+改了代码后要重新 `npm run build`，再在 `chrome://extensions` 点一下刷新。
 
-建议使用简短、统一的标签名：
-- **分类标签**: `开发`, `设计`, `工作`, `学习`
-- **功能标签**: `搜索`, `工具`, `文档`, `参考`
+## 目录结构
 
-### 添加新标签
+```
+.
+├── index.html                 新标签页入口（Vite 的 HTML entry）
+├── vite.config.ts             别名 @/*、Tailwind 插件、manifest/img 复制插件
+├── components.json            shadcn/ui 配置（style: radix-nova，baseColor: neutral）
+└── src/
+    ├── main.tsx               挂载点
+    ├── index.css              Tailwind + shadcn 主题变量（浅色/深色）
+    ├── App.tsx                状态编排：SidebarProvider、筛选、搜索、对话框
+    ├── lib/
+    │   └── bookmarks.ts       标签解析/拼接、书签树展开、过滤、chrome API 封装
+    ├── hooks/
+    │   ├── use-bookmarks.ts   读取 + 订阅 chrome.bookmarks 变更 + 所有写操作
+    │   ├── use-theme.ts       深浅色主题（localStorage + .dark class）
+    │   ├── use-settings.ts    设置项（localStorage：bookmark-settings）
+    │   ├── use-sidebar-resize.ts  侧栏宽度上下限 / localStorage / resize context
+    │   └── use-mobile.ts      shadcn Sidebar 用的窄屏检测
+    └── components/
+        ├── resizable-sidebar.tsx  包在 SidebarProvider 外面，注入 --sidebar-width
+        ├── app-header.tsx         侧栏开关 / 搜索框 / 主题开关
+        ├── tag-sidebar.tsx        左侧标签栏（shadcn Sidebar + 右键菜单 + 拖拽手柄）
+        ├── bookmark-grid.tsx      瀑布流 + 无限滚动 + 空状态
+        ├── bookmark-card.tsx      单张书签卡片
+        ├── tag-input.tsx          「+标签」（平时是 + 图标，点了才展开输入框）
+        ├── edit-bookmark-dialog.tsx  重命名书签（Dialog）
+        ├── rename-tag-dialog.tsx     重命名标签（Dialog）
+        ├── delete-tag-dialog.tsx     删除标签确认（AlertDialog）
+        ├── settings-dialog.tsx       设置页（Dialog + Switch）
+        └── ui/                    shadcn 生成的组件，一般不要手改
+```
 
-在任意书签卡片上悬停，将出现一个小输入框：
-1. 输入标签名称（支持自动提示当前标签）
-2. 按 Enter 或点击空白处保存
-3. 新标签会被追加到书签名称并同步至浏览器
+`src/components/ui/` 下基本都是 `npx shadcn add` 生成的原样代码，**四处例外**：
 
-- **平台标签**: `Google`, `GitHub`, `AWS`, `阿里`
+- `sonner.tsx` —— 官方版本用 `next-themes` 读主题，这里改成显式传 `theme` prop，
+  因为扩展里的主题由 `use-theme.ts` 自己管。
+- `sidebar.tsx` —— 官方版本在切换展开/收起时会写 `document.cookie` 记住状态。
+  `chrome-extension://` 页面不一定允许写 cookie，所以包了一层 `try/catch`。
+- `command.tsx` / `context-menu.tsx` —— 把所有 `cursor-default` 改成了 `cursor-pointer`，
+  让可点的菜单项也显示手指光标。
 
-### 最佳实践
+## 光标
 
-1. **统一风格** - 对同类书签使用相同的标签
-2. **多标签组合** - 为同一个书签添加多个标签
- - ✅ 支持标签多选与交集筛选
- - ✅ 新增书签卡片标签输入功能
-3. **定期清理** - 删除不需要的书签时自动更新标签
-4. **命名简洁** - 标签名保持简短，便于搜索
+Tailwind v4 的 preflight 不再给 `button` 设 `cursor: pointer`（浏览器默认是箭头），
+所以 `index.css` 的 base 层里补了这条：
 
-## 🐛 常见问题
+```css
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+```
 
-**Q: 如何删除书签上的标签？**  
-A: 编辑书签，在标题中删除对应的 `#标签` 部分保存即可。
+写在 base 层是故意的 —— 它比 `@layer utilities` 优先级低，所以工具类依然能覆盖它
+（侧栏拖拽手柄要的就是 `cursor-col-resize`）。
 
-**Q: 能否将一个书签添加到多个标签？**  
-A: 可以！在书签名称后添加多个标签，如：`标题 #标签1 #标签2`
 
-**Q: 修改书签后多久会更新显示？**  
-A: 通常在1秒内自动更新。
+## 标签约定（和旧版一致）
 
-**Q: 搜索功能支持模糊匹配吗？**  
-A: 支持，搜索会匹配书签名称、标签和URL中的关键字。
+标题里的 `#标签` 就是标签，写回浏览器时也是写进书签标题。
 
-## 📝 更新日志
+```
+"Google #搜索 #工具"   →  cleanTitle: "Google"，tags: ["搜索", "工具"]
+```
 
-### v1.0.0 (2026-02-27)
-- ✅ 完整功能实现
-- ✅ 美化UI界面
-- ✅ 添加搜索功能
-- ✅ 完善分页功能
-- ✅ 添加实时更新监听
+- 支持紧贴书写：`#a#b` 解析成两个标签
+- 多选标签取**交集**：按住 `Ctrl`（macOS 是 `⌘`）点标签
+- 「无标签」是虚拟筛选，不是真标签
+- 标签排序：**数字 → 中英文混排（中文按拼音、英文按字母）**，见下
 
-## 📄 许可证
+### 标签排序
 
-MIT License
+中文按拼音、英文按字母，**两者混在一起排**（不是先中文后英文）：
 
-## 🤝 贡献
+```
+2024总结  安全  api  API  apple  笔记  笔记2  笔记10  笔记软件  编辑器  播客  部署  测试  产品  重庆  ...
+...  银行  音乐  音乐剧  英语  娱乐  阅读  阅读器  运维  Zebra  终端  重构  中文  字体
+```
 
-欢迎提交问题和改进建议！
+做法是给每个标签算一个「罗马化排序键」，再统一比这个键：
 
----
+| 标签 | 排序键 |
+|---|---|
+| `开发` | `kai fa` |
+| `笔记2` | `bi ji 2` |
+| `apple` | `apple` |
+| `vue3开发` | `vue3 kai fa` |
 
-**祝你使用愉快！** 📚✨
+```ts
+function tagSortKey(tag: string): string {
+  const chars = [...tag]
+  const syllables = pinyin(tag, { toneType: 'none', type: 'array' })
+  // 汉字换成拼音音节、非汉字原样保留，用空格拼起来
+}
+
+const tagCollator = new Intl.Collator('en', { numeric: true })
+```
+
+两个容易踩的点：
+
+1. **汉字音节之间要插空格。** 不插的话「娱乐」(yule) 会比「阅读」(yuedu) 大
+   （第 3 个字符 `l` > `e`），但按字比拼音应该是 `yu` < `yue`，也就是「娱乐」在前。
+   空格比所有字母数字都小，插进去就等价于按字比较。
+2. **非汉字字符要攒在一起**，不能一个个拆开。否则 `2024` 会变成 `2 0 2 4`，
+   `numeric` 的自然序就失效了（`1 0` 会排到 `2` 前面）。
+
+`numeric: true` 让「笔记2」排在「笔记10」前面。
+
+#### 首字母分组
+
+侧栏里每个首字母分组顶上有个小标题，方便定位：
+
+```
+#   2024总结
+A   AI  api  apple
+B   笔记  播客  部署
+C   参考  产品  重庆
+G   工具
+...
+Z   Zebra  中文
+```
+
+- 中文取拼音首字母（参考 → C），英文取首字母（AI → A），数字/符号归到 `#`
+- 样式：`text-[10px]` + `font-semibold` + 45% 透明 + `tracking-wider`，整行 24px 高，不抢眼
+- 分组是按**连续段**切的（`groupTagsByInitial`），不是按首字母归并 ——
+  极少数汉字 pinyin-pro 转不出来会原样保留、排到所有字母后面去，归到 `#` 但和前面的 `#`
+  不挨着；按连续段切能保证每个分组视觉上永远是一坨
+- 首字母直接复用排序时算好的排序键（`countTags` 返回的 `initial` 字段），
+  不会为了分组再跑一遍拼音转换
+
+#### 为什么用 pinyin-pro
+
+先把汉字的读音解析出来，才谈得上跟英文混排。试过 `tiny-pinyin`（
+只有 8KB 字典）——它是逐字查表、不分词，**29 个常用多音字词里错了 11 个**
+（娱乐→yulao、重庆→zhongqing、银行→yinxing），直接带偏排序。
+`pinyin-pro` 是同类里最准的，同样的测试集只错 1 个（「重构」→ zhonggou，
+因为它的词库里没有「重构」这个词，走了「重」的默认读音）。
+
+代价是体积：
+
+| | 之前 | 现在 |
+|---|---|---|
+| JS raw | 454 kB | 742 kB |
+| JS gzip | 142 kB | 286 kB |
+
+不过**扩展的资源是从本地磁盘读的，不走网络**，gzip 数字不代表传输耗时。
+实测 67 个标签时，从脚本执行到侧栏渲染完成 **71.8 ms** —— 可以接受。
+
+如果哪天觉得 742 kB 太胖，退路是：只用 `Intl.Collator('zh-Hans-CN')`
+（中文拼音没问题、英文排在中文后面不混排），或者自己截取一份
+3500 常用字的拼音表（约 30 kB raw）。
+
+## 交互速查
+
+| 想干什么 | 怎么做 |
+|---|---|
+| 打开书签 | 点卡片任意空白处，或点卡片标题 |
+| 按标签筛选 | 点左侧标签；按住 `Ctrl` / `⌘` 可多选（取交集） |
+| 从卡片上筛选标签 | 点卡片上的标签丸 |
+| **删掉某个书签上的标签** | **右键点那个标签丸** → 「删除标签」 |
+| 给书签加标签 | 点卡片上的 `+` 图标 → 输入框 ← 建议列表 → Enter / 点建议项 |
+| 重命名书签 | 右键点卡片 → 「重命名书签」 |
+| 重命名 / 删除整个标签 | 右键点左侧标签栏里的标签 |
+| 复制网址 | 右键点卡片 → 「复制网址」 |
+| 收起 / 展开标签栏 | 左上角的侧栏图标（`SidebarTrigger`） |
+| 打开设置 | 侧栏左下角的「设置」（齿轮图标） |
+| **调整标签栏宽度** | **拖动侧栏右边缘的竖条**（`SidebarRail`） |
+| 宽度复位 | **双击**那条竖条，回到 13rem |
+| 收起标签栏 | 拖到最窄后再往左拉一把（超过 48px），或者点左上角的开关 |
+
+## 设置
+
+入口在侧栏左下角（齿轮图标），弹一个 `Dialog`。目前两个开关：
+
+| 设置项 | 默认 | 作用 |
+|---|---|---|
+| 在新标签页打开书签 | 关 | 关掉就在当前标签页打开 |
+| 侧边栏显示字母分组 | 开 | 标签上方的 A / B / C 首字母小标题 |
+
+存在 `localStorage` 的 `bookmark-settings` 里，键名和 `bookmark-theme`、`bookmark-sidebar-width` 并列。
+
+`use-settings.ts` 里读取时只取**认识且类型对得上**的字段：
+
+```ts
+const result = { ...DEFAULT_SETTINGS }
+for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
+  if (typeof record[key] === 'boolean') result[key] = record[key]
+}
+```
+
+这样以后增删设置项、或者 localStorage 里存着旧版本的数据，都不会炸。
+JSON 解析失败也直接回落到默认值。
+
+### 两个设置是怎么生效的
+
+**在新标签页打开** —— 卡片同时有两条触发路径，都得顾到：
+
+- 标题是个真 `<a>`：跟着设置加 `target="_blank" rel="noreferrer"`
+- 点卡片空白处走 `handleCardClick`：从 `window.location.assign(url)` 换成
+  `window.open(url, '_blank', 'noopener,noreferrer')`
+
+（点标题时 `handleCardClick` 会在 `closest('a')` 那里提前 return，
+所以不会两个一起触发开两个标签页。）
+
+**字母分组** —— `TagSidebar` 里把渲染数据统一成 `blocks`：
+
+```ts
+const blocks = showTagInitials
+  ? groupTagsByInitial(tags)
+  : [{ initial: null, tags }]
+```
+
+关掉时就是「一个没有 initial 的块」，渲染那段逻辑不用写两份。
+
+## 瀑布流 + 无限滚动
+
+右侧书签用**瀑布流**排，卡片高度不一样也能贴紧，不留大块空白。
+标题和网址都是**完整展示**的（没有 `line-clamp` / `truncate`），所以高度差异很大 ——
+这正是要用瀑布流的原因。
+
+### 按行流，不是按列流
+
+最早的实现用的是 CSS 多列（`columns-*`），但那玩意儿是**按列流**的：先把第一列从上到下
+填满，再填第二列。看的时候得竖着读，反直觉。
+
+现在改成「把第 i 个书签放进第 `i % 列数` 列」，每个列是一个 flex 竖列：
+
+```
+书签0  书签1  书签2  书签3
+书签4  书签5  书签6  书签7
+书签8  书签9 ...
+```
+
+阅读顺序变成「从左到右、再换下一批」。代价是 DOM 顺序变成了按列排的
+（DOM 里先出现第一列的所有卡片），Tab 顺序跟着列走 —— 换来的是视觉顺序符合直觉。
+
+### 列数跟着容器宽度走
+
+侧栏宽度可拖，所以**不能**用视口断点。这里用 `ResizeObserver` 量卡片区自己的宽度：
+
+```ts
+columnCountFor(width) =
+  clamp(floor((width + 12) / (220 + 12)), 1, 4)
+```
+
+`MIN_COLUMN_WIDTH = 220` 是照着原来那套容器查询断点反推的，实测：
+
+| 视口 | 卡片区 | 列数 |
+|---|---|---|
+| 1280 | 1017px | 4 |
+| 1000 | 737px | 3 |
+| 820 | 557px | 2 |
+| 1280 + 侧栏拖到 400px | 825px | 3 |
+
+> 注意卡片区宽度 = 内容区宽度 − 左右 padding(40) − **滚动条(~15)**。
+> 按内容区宽度算会差一档，我一开始就是这么算错的（1000px 视口算出了 2 列）。
+
+`useLayoutEffect` 里先同步量一次再挂 `ResizeObserver`，避免首帧「先 1 列再跳成 4 列」。
+
+### 无限滚动
+
+首屏只渲染 24 张，滚到底自动再补 24 张：
+
+```ts
+useEffect(() => {
+  if (!sentinel || !hasMore) return
+  const root = sentinel.closest('[data-slot="bookmark-scroller"]')  // 显式用滚动容器
+  const observer = new IntersectionObserver(cb, { root, rootMargin: '400px 0px' })
+  observer.observe(sentinel)
+  return () => observer.disconnect()
+}, [sentinel, hasMore, visibleCount])
+```
+
+几个细节：
+
+- `root` 显式传滚动容器而不是 `null`（视口），语义清楚，也不依赖祖先 overflow 裁剪的推断
+- 哨兵只有 1px 高（`h-px`），且 `hasMore` 为 false 时干脆不渲染
+- **`visibleCount` 要进依赖**：万一内容不够高、哨兵一直在视口里，
+  重建 observer 才能立刻再触发一次，否则会停在那儿不动
+- 筛选/搜索条件变化时把 `visibleCount` 重置回 24 —— 这个「prop 变了就调整 state」
+  用 render 期间比较 key 的写法，比 `useEffect` 少一次渲染
+- 追加的卡片按 `i % 列数` 落列，所以**已渲染的卡片不会换列**，不会跳
+
+长文本的换行：标题用 `break-words`，网址用 `break-all`
+（URL 里没有空格，不用 `break-all` 就会横向溢出卡片）。
+
+## 布局
+
+```
+┌─ ResizableSidebarProvider ───────────────────────────────┐
+│ ┌─ Sidebar ─┐ ┌─ SidebarInset (<main>) ────────────────┐ │
+│ │ Header 48px│ │ AppHeader 48px: [开关][搜索][主题]     │ │
+│ │ 书签分组  │ │ ─────────────────────────────────────  │ │
+│ │ 标签分组  │ │ 标题 + 计数                             │ │
+│ │ Footer    │ │ 瀑布流卡片（这里滚动，滚到底再加载）    │ │
+│ └─────────┬─┘ └────────────────────────────────────────┘ │
+│           └── 拖这条边改宽度                               │
+└──────────────────────────────────────────────────────────┘
+```
+
+- 左侧用 shadcn 的 `Sidebar`（`collapsible="offcanvas"`），收起时整条滑出屏幕、
+  内容区占满整宽。窄屏（< 768px）会自动切成 `Sheet` 抽屉。
+- 配色走 `--sidebar-*` 那套变量，深浅色都在 `index.css` 里定义好了。
+- 侧栏和内容区的顶部都是 **48px**（`h-12`），两栏的分隔线才能对齐。
+- 侧栏每行高度 `28px`、字号 `12px`（`SidebarMenuButton size="sm"`），
+  标签和右侧计数同字号，全栏统一。
+
+### 侧栏宽度是怎么调的
+
+`SidebarProvider` 的 `style` 是最后展开的（`{...默认值, ...style}`），而整个侧栏的宽度
+只由 `--sidebar-width` 一个 CSS 变量控制，所以直接覆盖就行，**不用改 shadcn 生成的组件**：
+
+```tsx
+<SidebarProvider style={{ '--sidebar-width': `${width}px` }}>
+```
+
+`ResizableSidebarProvider` 负责持有宽度 state。**宽度 state 故意放在这一层而不是 App**：
+拖动时只有这个组件和 `SidebarProvider` 重渲染，App 传下来的 children 是同一批元素引用，
+React 会跳过整棵子树 —— 书签卡片网格不会跟着重渲染。
+
+拖拽手柄直接复用 `SidebarRail`：它内部的 `{...props}` 是最后展开的，所以传进去的
+`onClick` / `aria-label` 能覆盖掉默认的「点击收起侧栏」（不覆盖的话，拖完松手会顺带把侧栏关掉）。
+
+范围：默认 `208px`（13rem），可拖到 `144px`（9rem）~ `min(448px, 45% 视口宽)`，
+窗口变窄时会重新夹取。宽度存在 `localStorage` 的 `bookmark-sidebar-width`，防抖 200ms 后写入。
+
+**拖到最窄后再往左拉一把就收起**：指针宽度掉到 `144 - 48 = 96px` 以下时
+（`SIDEBAR_WIDTH_MIN - SIDEBAR_COLLAPSE_THRESHOLD`），宽度夹回最小值并调用
+`setOpen(false)`。因为 `SidebarResizeRail` 在 `<Sidebar>` 内部，可以直接用
+`useSidebar()` 拿到 `setOpen`。
+
+拖动时会在 `<html>` 上挂 `data-sidebar-resizing`，`index.css` 里用它做两件事：
+关掉 `Sidebar` 自带的 200ms 宽度过渡（不然拖起来明显滞后）、锁定 `col-resize` 光标并禁止选中文本。
+
+## 相对旧版的行为变化
+
+功能上是 1:1 重写，下面几处是有意改的：
+
+| 项目 | 1.0 | 2.0 |
+|---|---|---|
+| 重命名书签 | `openEditModal()` 定义了但**从来没有被调用**，功能实际不可达 | 卡片右键菜单 → 「重命名书签」 |
+| 删除标签 | 卡片上有个 `×` 小按钮，容易误触 | 去掉 `×`，改成右键标签丸 → 「删除标签」 |
+| 加标签 | 输入框常驻在卡片上 | 平时只显示 `+` 图标，点了才展开 |
+| 打开书签 | 只有标题那一小段能点 | 整张卡片都能点（标签、输入框除外） |
+| 分页 | 每页 12 个 + 分页条 | 取消分页，一次性渲染 |
+| 顶部标题 | 有「📌 我的书签」名称和图标 | 去掉了，只留侧栏开关 / 搜索 / 主题 |
+| 左侧标签栏 | 手写 `<aside>` + `<ul>` + `<li>` | shadcn `Sidebar`，可折叠、可拖宽，窄屏变抽屉 |
+| 标签的 `#` 前缀 | 侧栏和卡片标签丸上都带 `#` | 界面里全部去掉（存储格式不变，标题里仍然是 `#标签`） |
+| 侧栏字号 | — | 每行 `12px`、行高 `28px`，标签和计数同字号 |
+| 侧栏分组标题 | `text-xs` / 半透明，和标签行差不多 | `text-sm` + `font-semibold` + 满色，和标签行拉开层次 |
+| 侧栏底部提示 | 和标签面板同底色，没有分隔 | 加了一条满宽 `border-t`，和顶部 `SidebarHeader` 的 `border-b` 对称 |
+| 光标 | 按钮是默认箭头 | 所有可点的按钮 / 菜单项都是手指；侧栏手柄是 `col-resize` |
+| 侧栏选中态 | `--sidebar-accent` 仅比背景深 2%，几乎看不出 | 拉大一档，`oklch(0.92)` / 深色 `oklch(0.34)` |
+| 卡片标题 hover | 有下划线 | 去掉了 |
+| 卡片点击态 | 无 | `active` 时轻微缩放 + 变底色 + 阴影收紧 |
+| 删除/重命名标签 | 浏览器原生 `confirm()` / `prompt()` | `AlertDialog` / `Dialog` |
+| 错误提示 | 浏览器原生 `alert()` | 右下角 toast（sonner） |
+| 标签输入建议 | 原生 `<datalist>` | `Command` + `Popover`（可键盘操作） |
+| 搜索词带首尾空格 | 用没 trim 的字符串匹配，**永远搜不到东西** | 已 trim |
+| 卡片右键 | 只显示网址 | 显示网址 +「重命名书签」+「复制网址」 |
+| 书签排版 | 网格，每页 12 个 + 分页 | 瀑布流（按行流），无限滚动每批 24 个 |
+| 标题 / 网址 | 标题截断 2 行、网址用 `truncate` 省略 | 全部完整展示，长网址自己换行 |
+| 书签标题为空（只有标签） | 卡片标题显示空白 | 显示「（无标题）」 |
+| `chrome.bookmarks` 事件 | 每次变更整棵重载，无防抖 | 订阅 5 个事件，80ms 防抖后重载 |
+| XSS 防护 | 手写 `escapeHtml` + `innerHTML` 拼接 | React 自动转义 |
+
+### 关于「整张卡片可点击」的一个坑
+
+右键菜单和下拉弹层都被 portal 到了 `<body>`，但在 **React 树**里它们仍然挂在卡片下面，
+所以点菜单项时点击事件照样会冒泡到卡片的 `onClick` —— 光靠
+`target.closest('button, a, input')` 拦不住（菜单项是 `div[role="menuitem"]`），
+会导致点「删除标签」的同时把书签打开了。
+
+`bookmark-card.tsx` 里用 DOM 包含关系解决：
+
+```ts
+if (!event.currentTarget.contains(target)) return
+```
+
+portaled 的节点在 DOM 上不属于卡片，因此会被排除掉。改这块代码时别把这行删了。
+
+## 已知事项
+
+- 取消分页后所有书签会一次性渲染。几十上百个没问题，如果书签有**上千条**，
+  首次渲染会明显变慢 —— 那时候再考虑上虚拟滚动（`@tanstack/react-virtual`）。
+- 侧栏拖宽只对桌面端生效。窄屏（< 768px）下 `Sidebar` 走的是 `Sheet` 分支，
+  宽度被写死成 `18rem`（`SIDEBAR_WIDTH_MOBILE`），不会跟随拖拽设置。
+- 拖拽手柄没有做键盘调整（按需求跳过），所以 `SidebarRail` 保留了 `tabIndex={-1}`，
+  键盘用户请用左上角的 `SidebarTrigger` 折叠/展开。
+- 手柄光标原本是 shadcn 自带的 `w-resize`（向左单箭头）。现在用 `!cursor-col-resize`
+  覆盖成了双向箭头 —— 必须加 `!`，因为 `in-data-[side=left]:cursor-w-resize`
+  那条规则的优先级和普通工具类一样，靠顺序定胜负不可靠。
+- `next-themes` 还在 `package.json` 里，但已无代码引用 —— 它是 shadcn 的 `sonner`
+  组件声明的依赖，重新执行 `npx shadcn add sonner --overwrite` 会把它装回来。
+- `oxlint` 还剩 5 条 warning，全都在 shadcn 生成的代码或合理的 external-sync 用法里：
+  `button.tsx` / `badge.tsx` / `sidebar.tsx`（导出常量或 hook 会影响 Fast Refresh）、
+  `use-mobile.ts`（effect 里读 matchMedia）、`use-bookmarks.ts`（effect 里读 chrome API
+  —— 这正是「和外部系统同步」的正当用法）。
+- 书签图标（favicon）没有做，和旧版一致（避免给新标签页引入外部网络请求）。
+
+## 测这类东西的一个坑
+
+用 headless Chrome + `--virtual-time-budget` 跑自动化验证时，
+**`IntersectionObserver` 和 `ResizeObserver` 的回调都不会派发**，`scroll` 事件也不派发
+（它们都挂在渲染帧上，而虚拟时间不产生帧）。
+
+所以测无限滚动 / 列数自适应时，是在 `stub.js` 里把这两个 API 换成可控的假实现，
+再由测试脚本手动 `__ioFlush()` / `__roFlush()` 触发回调 —— 能验证「回调有没有挂上、
+挂的目标对不对、回调里的逻辑对不对」，但**验证不了「真实浏览器在什么时机触发」**。
+后者只能靠真机点一遍确认。

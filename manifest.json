@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "标签书签管理器",
-  "version": "1.1.0",
+  "name": "我的书签",
+  "version": "2.0.0",
   "description": "使用标签管理浏览器书签，在书签名字后添加 #标签 来分类。支持重新命名书签并同步到浏览器。",
   "icons": {
     "16": "img/icon_bookmark.png",
@@ -14,7 +14,7 @@
       "48": "img/icon_bookmark.png",
       "128": "img/icon_bookmark.png"
     },
-    "default_title": "标签书签"
+    "default_title": "我的书签"
   },
   "permissions": ["bookmarks"],
   "chrome_url_overrides": {
