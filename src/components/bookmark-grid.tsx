@@ -12,7 +12,6 @@ const COLUMN_GAP = 12
  * 注意内容区宽度还要减去滚动条，所以别按视口宽度算。
  */
 const MIN_COLUMN_WIDTH = 220
-const MAX_COLUMNS = 4
 
 /** 首屏渲染多少个，之后每次再补多少（无限滚动） */
 const INITIAL_VISIBLE = 24
@@ -21,11 +20,14 @@ const LOAD_MORE_STEP = 24
 /** 提前多少像素就开始加载下一批 */
 const LOAD_MORE_MARGIN = '400px 0px'
 
-/** 内容区多宽就该排几列 */
+/**
+ * 内容区多宽就排几列：只受「每列至少 MIN_COLUMN_WIDTH」约束，不设列数上限。
+ * 窗口越宽列数越多；卡片本身永远不会窄于 220px。
+ */
 function columnCountFor(width: number): number {
   if (width <= 0) return 1
   const count = Math.floor((width + COLUMN_GAP) / (MIN_COLUMN_WIDTH + COLUMN_GAP))
-  return Math.min(MAX_COLUMNS, Math.max(1, count))
+  return Math.max(1, count)
 }
 
 interface BookmarkGridProps {
@@ -36,7 +38,8 @@ interface BookmarkGridProps {
   openInNewTab: boolean
   /** 筛选/搜索条件变了就换一个 key，用来把无限滚动重置回第一屏 */
   resetKey: string
-  onRename: (bookmark: BookmarkItem) => void
+  onEdit: (bookmark: BookmarkItem) => void
+  onDelete: (bookmark: BookmarkItem) => void
   onFilterTag: (tag: string) => void
   onRemoveTag: (bookmark: BookmarkItem, tag: string) => void
   onAddTag: (bookmark: BookmarkItem, tag: string) => void
@@ -48,7 +51,8 @@ export function BookmarkGrid({
   emptyHint,
   openInNewTab,
   resetKey,
-  onRename,
+  onEdit,
+  onDelete,
   onFilterTag,
   onRemoveTag,
   onAddTag,
@@ -138,7 +142,8 @@ export function BookmarkGrid({
                 bookmark={bookmark}
                 tagSuggestions={tagSuggestions}
                 openInNewTab={openInNewTab}
-                onRename={onRename}
+                onEdit={onEdit}
+                onDelete={onDelete}
                 onFilterTag={onFilterTag}
                 onRemoveTag={onRemoveTag}
                 onAddTag={onAddTag}

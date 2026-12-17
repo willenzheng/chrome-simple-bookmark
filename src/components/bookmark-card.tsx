@@ -1,4 +1,4 @@
-import { Check, Copy, Pencil, Trash2 } from 'lucide-react'
+import { Check, Copy, ExternalLink, Pencil, Trash2 } from 'lucide-react'
 import { type MouseEvent, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -8,7 +8,6 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
@@ -20,7 +19,8 @@ interface BookmarkCardProps {
   tagSuggestions: string[]
   /** 点击时在新标签页打开（设置项） */
   openInNewTab: boolean
-  onRename: (bookmark: BookmarkItem) => void
+  onEdit: (bookmark: BookmarkItem) => void
+  onDelete: (bookmark: BookmarkItem) => void
   onFilterTag: (tag: string) => void
   onRemoveTag: (bookmark: BookmarkItem, tag: string) => void
   onAddTag: (bookmark: BookmarkItem, tag: string) => void
@@ -30,7 +30,8 @@ export function BookmarkCard({
   bookmark,
   tagSuggestions,
   openInNewTab,
-  onRename,
+  onEdit,
+  onDelete,
   onFilterTag,
   onRemoveTag,
   onAddTag,
@@ -46,6 +47,14 @@ export function BookmarkCard({
     } catch {
       toast.error('复制失败，请手动选中网址复制')
     }
+  }
+
+  /**
+   * 右键菜单里的「新标签页打开」：
+   * 不管设置项「点击书签时在新标签页打开」是什么，这里都强制开新标签页。
+   */
+  const handleOpenInNewTab = () => {
+    window.open(bookmark.url, '_blank', 'noopener,noreferrer')
   }
 
   /**
@@ -77,7 +86,7 @@ export function BookmarkCard({
       <ContextMenuTrigger asChild>
         <div
           onClick={handleCardClick}
-          className="flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground transition-[box-shadow,transform,background-color] duration-150 ease-out hover:shadow-md active:scale-[0.98] active:bg-muted active:shadow-sm"
+          className="flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground transition-[box-shadow,transform,background-color] duration-150 ease-out hover:shadow-md card-pressed:scale-[0.98] card-pressed:bg-muted card-pressed:shadow-sm"
         >
           <a
             href={bookmark.url}
@@ -137,17 +146,25 @@ export function BookmarkCard({
       </ContextMenuTrigger>
 
       <ContextMenuContent className="max-w-96">
-        <ContextMenuLabel className="line-clamp-2 font-normal break-all text-muted-foreground">
-          {bookmark.url}
-        </ContextMenuLabel>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => onRename(bookmark)}>
+        <ContextMenuItem onSelect={handleOpenInNewTab}>
+          <ExternalLink aria-hidden />
+          新标签页打开
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => onEdit(bookmark)}>
           <Pencil aria-hidden />
-          重命名书签
+          编辑书签
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => void copyUrl()}>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
           复制网址
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          variant="destructive"
+          onSelect={() => onDelete(bookmark)}
+        >
+          <Trash2 aria-hidden />
+          删除书签
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

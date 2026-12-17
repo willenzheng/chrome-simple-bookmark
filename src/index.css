@@ -5,6 +5,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * 书签卡片按下时的「按压态」。
+ * 卡片里的按钮 / 输入框自己按下去时不算 —— :active 会作用到所有祖先，
+ * 不排除的话点「+」加标签、点标签丸都会让整张卡片缩一下。
+ * 标题那个 <a> 不排除：点它和点卡片一样都是打开书签，按压态一致才对。
+ */
+@custom-variant card-pressed (&:active:not(:has(button:active, input:active, [role="button"]:active)));
+
 @theme inline {
   --font-sans:
     "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",

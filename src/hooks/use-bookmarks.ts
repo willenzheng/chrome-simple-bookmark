@@ -4,8 +4,9 @@ import {
   type BookmarkItem,
   formatTitle,
   loadBookmarks,
+  removeBookmark,
   subscribeToBookmarkChanges,
-  updateBookmarkTitle,
+  updateBookmark,
 } from '@/lib/bookmarks'
 
 /** chrome 事件经常连续触发（比如批量改标题），合并成一次重载 */
@@ -44,10 +45,10 @@ export function useBookmarks() {
     }
   }, [reload])
 
-  /** 改名：直接写回浏览器，然后重载 */
-  const renameBookmark = useCallback(
-    async (id: string, title: string) => {
-      await updateBookmarkTitle(id, title)
+  /** 编辑名称和网址：直接写回浏览器，然后重载 */
+  const editBookmark = useCallback(
+    async (id: string, title: string, url: string) => {
+      await updateBookmark(id, { title, url })
       await reload()
     },
     [reload],
@@ -58,7 +59,7 @@ export function useBookmarks() {
     async (bookmark: BookmarkItem, tags: string[]) => {
       const nextTitle = formatTitle(bookmark.cleanTitle, tags)
       if (nextTitle === bookmark.title) return
-      await updateBookmarkTitle(bookmark.id, nextTitle)
+      await updateBookmark(bookmark.id, { title: nextTitle })
       await reload()
     },
     [reload],
@@ -97,10 +98,9 @@ export function useBookmarks() {
               bookmark.tags.map((tag) => (tag === oldTag ? newTag : tag)),
             ),
           ]
-          return updateBookmarkTitle(
-            bookmark.id,
-            formatTitle(bookmark.cleanTitle, tags),
-          )
+          return updateBookmark(bookmark.id, {
+            title: formatTitle(bookmark.cleanTitle, tags),
+          })
         }),
       )
       await reload()
@@ -116,13 +116,12 @@ export function useBookmarks() {
       )
       await Promise.all(
         affected.map((bookmark) =>
-          updateBookmarkTitle(
-            bookmark.id,
-            formatTitle(
+          updateBookmark(bookmark.id, {
+            title: formatTitle(
               bookmark.cleanTitle,
               bookmark.tags.filter((current) => current !== tag),
             ),
-          ),
+          }),
         ),
       )
       await reload()
@@ -130,12 +129,22 @@ export function useBookmarks() {
     [bookmarks, reload],
   )
 
+  /** 彻底删掉一个书签（整个条目从浏览器里移除，不可撤销） */
+  const deleteBookmark = useCallback(
+    async (bookmark: BookmarkItem) => {
+      await removeBookmark(bookmark.id)
+      await reload()
+    },
+    [reload],
+  )
+
   return {
     bookmarks,
     loading,
     error,
     reload,
-    renameBookmark,
+    editBookmark,
+    deleteBookmark,
     addTag,
     removeTag,
     renameTagGlobally,

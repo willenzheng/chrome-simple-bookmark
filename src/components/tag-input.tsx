@@ -1,12 +1,6 @@
-import { Plus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import {
-  Command,
-  CommandEmpty,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { normalizeTagInput } from '@/lib/bookmarks'
@@ -25,8 +19,9 @@ interface TagInputProps {
  * 书签卡片上的「添加标签」控件。
  *
  * 平时只显示一个 + 图标，点了才展开输入框：
- *  - 输入时弹出建议列表（取代原生 datalist）
- *  - Tab 补全到第一个前缀匹配的标签
+ *  - 一聚焦就把「全部标签」弹出来供点选（已在当前书签上的打勾并禁用）
+ *  - 输入文字则按子串过滤
+ *  - Tab 补全到第一个还能加的匹配项
  *  - Enter 或失焦时保存
  *  - Esc 取消
  */
@@ -46,15 +41,18 @@ export function TagInput({
   }, [editing])
 
   const query = normalizeTagInput(value)
-  const matches = query
-    ? suggestions
-        .filter(
-          (tag) =>
-            !taken.includes(tag) &&
-            tag.toLowerCase().includes(query.toLowerCase()),
+  // 输入框空着的时候也把「全部标签」列出来让人点，不用非得先打字。
+  // 已经在当前书签上的标签保留在列表里（打勾 + 禁用），这样能看到全貌。
+  const matches = (
+    query
+      ? suggestions.filter((tag) =>
+          tag.toLowerCase().includes(query.toLowerCase()),
         )
-        .slice(0, 50)
-    : []
+      : suggestions
+  ).slice(0, 50)
+
+  /** Tab 补全只补还能加的标签，别补到已添加的上面去 */
+  const firstAddable = matches.find((tag) => !taken.includes(tag))
 
   const close = () => {
     setValue('')
@@ -93,7 +91,12 @@ export function TagInput({
           value={value}
           placeholder="+标签"
           aria-label="添加标签"
-          className={cn('h-6 w-24 px-2 text-xs', className)}
+          // 高度和字号都对齐那个「+」按钮（20px / 12px），
+          // 否则从图标切成输入框时标签行会从 20px 涨到 24px，整个卡片往下抖一下。
+          // 字号必须写 `md:text-xs`：Input 自带 `text-base md:text-sm`，
+          // 那个响应式变体不是同一个分组，光写 `text-xs` 盖不住它。
+          className={cn('h-5 w-24 px-2 py-0 text-xs md:text-xs', className)}
+          onFocus={() => setOpen(true)}
           onChange={(event) => {
             setValue(event.target.value)
             setOpen(true)
@@ -101,7 +104,7 @@ export function TagInput({
           onKeyDown={(event) => {
             if (event.key === 'Tab') {
               event.preventDefault()
-              if (matches[0]) setValue(matches[0])
+              if (firstAddable) setValue(firstAddable)
               return
             }
             if (event.key === 'Enter') {
@@ -121,21 +124,42 @@ export function TagInput({
       <PopoverContent
         align="start"
         sideOffset={4}
-        className="w-56 p-1"
+        // 平铺而不是单列滚动：宽度给够，标签多的时候自己换行；
+        // 只有极端多（超过可视高度）才由 max-h 兜底滚动。
+        className="w-80 max-h-(--radix-popover-content-available-height) overflow-y-auto p-2"
         // 阻止 popover 抢走 input 焦点，否则 onBlur 会先把当前文本提交掉
         onMouseDown={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <Command shouldFilter={false}>
-          <CommandList>
-            <CommandEmpty>没有匹配的标签</CommandEmpty>
-            {matches.map((tag) => (
-              <CommandItem key={tag} value={tag} onSelect={() => commit(tag)}>
+        <div
+          role="listbox"
+          aria-label="可选标签"
+          className="flex flex-wrap gap-1"
+        >
+          {matches.map((tag) => {
+            const alreadyTaken = taken.includes(tag)
+            return (
+              <button
+                key={tag}
+                type="button"
+                role="option"
+                aria-selected={alreadyTaken}
+                disabled={alreadyTaken}
+                title={alreadyTaken ? '已经加过这个标签' : `添加标签 "${tag}"`}
+                onClick={() => commit(tag)}
+                className={cn(
+                  'inline-flex h-6 max-w-full items-center gap-1 rounded-full border border-transparent px-2 text-xs font-medium whitespace-nowrap transition-colors',
+                  alreadyTaken
+                    ? 'cursor-not-allowed bg-muted text-muted-foreground'
+                    : 'cursor-pointer bg-secondary text-secondary-foreground hover:bg-secondary/80',
+                )}
+              >
+                {alreadyTaken && <Check className="size-3" aria-hidden />}
                 {tag}
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
+              </button>
+            )
+          })}
+        </div>
       </PopoverContent>
     </Popover>
   )

@@ -47,6 +47,28 @@ export function normalizeTagInput(raw: string): string {
   return raw.trim().replace(/^#+/, '')
 }
 
+/**
+ * 规范化用户输入的书签网址。
+ * 没写协议时默认补 `https://`；无法解析成 URL 时返回 null。
+ */
+export function normalizeBookmarkUrl(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  // "localhost:3000" 这类输入会被 URL 误认成协议，只有带 "://"
+  // 或常见无斜杠协议（mailto: 等）时才当作已经写好了协议。
+  const hasScheme =
+    /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ||
+    /^(mailto|javascript|data|about|blob):/i.test(trimmed)
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
+
+  try {
+    return new URL(candidate).href
+  } catch {
+    return null
+  }
+}
+
 /** 递归展开书签树，只保留真正有 URL 的书签 */
 export function flattenBookmarks(
   nodes: readonly chrome.bookmarks.BookmarkTreeNode[],
@@ -213,19 +235,11 @@ export function filterBookmarks(
   bookmarks: readonly BookmarkItem[],
   { selectedTags, searchQuery }: FilterOptions,
 ): BookmarkItem[] {
-  let filtered = [...bookmarks]
-
-  if (selectedTags.length > 0) {
-    filtered = selectedTags.includes(UNTAGGED_TAG)
-      ? filtered.filter((bookmark) => bookmark.tags.length === 0)
-      : filtered.filter((bookmark) =>
-          selectedTags.every((tag) => bookmark.tags.includes(tag)),
-        )
-  }
-
+  // 搜索是**全局**的：一旦有搜索词就忽略标签筛选，不再局限于当前选中的标签。
+  // 这与「点标签会清空搜索词」是对称的 —— 标签筛选和搜索不同时生效。
   const query = searchQuery.trim().toLowerCase()
   if (query) {
-    filtered = filtered.filter(
+    return bookmarks.filter(
       (bookmark) =>
         bookmark.cleanTitle.toLowerCase().includes(query) ||
         bookmark.url.toLowerCase().includes(query) ||
@@ -233,7 +247,13 @@ export function filterBookmarks(
     )
   }
 
-  return filtered
+  if (selectedTags.length === 0) return [...bookmarks]
+
+  return selectedTags.includes(UNTAGGED_TAG)
+    ? bookmarks.filter((bookmark) => bookmark.tags.length === 0)
+    : bookmarks.filter((bookmark) =>
+        selectedTags.every((tag) => bookmark.tags.includes(tag)),
+      )
 }
 
 /* ------------------------------------------------------------------ *
@@ -254,12 +274,19 @@ export async function loadBookmarks(): Promise<BookmarkItem[]> {
   return flattenBookmarks(tree)
 }
 
-export async function updateBookmarkTitle(
+/** 更新书签的标题和/或网址 */
+export async function updateBookmark(
   id: string,
-  title: string,
+  changes: { title?: string; url?: string },
 ): Promise<void> {
   if (!bookmarksApi) return
-  await bookmarksApi.update(id, { title })
+  await bookmarksApi.update(id, changes)
+}
+
+/** 从浏览器里彻底删掉一个书签（不是删标签，是整个条目没了） */
+export async function removeBookmark(id: string): Promise<void> {
+  if (!bookmarksApi) return
+  await bookmarksApi.remove(id)
 }
 
 /** 订阅所有书签变更事件，返回取消订阅函数 */

@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
+import { X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { AppHeader } from '@/components/app-header'
 import { BookmarkGrid } from '@/components/bookmark-grid'
+import { DeleteBookmarkDialog } from '@/components/delete-bookmark-dialog'
 import { DeleteTagDialog } from '@/components/delete-tag-dialog'
 import { EditBookmarkDialog } from '@/components/edit-bookmark-dialog'
 import { RenameTagDialog } from '@/components/rename-tag-dialog'
@@ -30,7 +32,8 @@ export function App() {
     bookmarks,
     loading,
     error,
-    renameBookmark,
+    editBookmark,
+    deleteBookmark,
     addTag,
     removeTag,
     renameTagGlobally,
@@ -46,6 +49,8 @@ export function App() {
   )
   const [renamingTag, setRenamingTag] = useState<string | null>(null)
   const [deletingTag, setDeletingTag] = useState<string | null>(null)
+  const [deletingBookmark, setDeletingBookmark] =
+    useState<BookmarkItem | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const tags = useMemo(() => countTags(bookmarks), [bookmarks])
@@ -74,14 +79,14 @@ export function App() {
     [],
   )
 
-  /** 点击左侧标签（支持 Ctrl / ⌘ 多选） */
+  /** 点击左侧标签（支持 Ctrl / ⌘ 多选；再次点击已选中的标签即取消选择） */
   const handleSelectTag = useCallback((tag: string, multi: boolean) => {
     setSelectedTags((previous) => {
       if (tag === 'all') return []
-      if (!multi) return [tag]
-      return previous.includes(tag)
-        ? previous.filter((current) => current !== tag)
-        : [...previous, tag]
+      if (previous.includes(tag)) {
+        return previous.filter((current) => current !== tag)
+      }
+      return multi ? [...previous, tag] : [tag]
     })
     setSearchQuery('')
   }, [])
@@ -94,6 +99,9 @@ export function App() {
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value)
+    // 搜索是全局的：开始搜索就清掉标签选择，
+    // 否则侧栏会高亮着一个已经不起作用的标签（和「点标签清空搜索」对称）
+    if (value.trim()) setSelectedTags([])
   }, [])
 
   const handleAddTag = useCallback(
@@ -122,6 +130,16 @@ export function App() {
       toast.success(`已把 ${oldTag} 重命名为 ${newTag}`)
     },
     [renameTagGlobally, withErrorToast],
+  )
+
+  const handleDeleteBookmark = useCallback(
+    async (bookmark: BookmarkItem) => {
+      await withErrorToast('删除书签失败', () => deleteBookmark(bookmark))
+      toast.success(
+        `已删除书签「${bookmark.cleanTitle || bookmark.url}」`,
+      )
+    },
+    [deleteBookmark, withErrorToast],
   )
 
   const handleDeleteTag = useCallback(
@@ -184,7 +202,20 @@ export function App() {
           )}
 
           <div className="flex items-baseline justify-between gap-4 px-5 pt-4 pb-3">
-            <h2 className="truncate text-sm font-medium">{contentTitle}</h2>
+            <div className="flex min-w-0 items-center gap-1">
+              <h2 className="truncate text-sm font-medium">{contentTitle}</h2>
+              {selectedTags.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTags([])}
+                  aria-label="清除当前筛选"
+                  title="清除当前筛选"
+                  className="shrink-0 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
               {filtered.length} 个书签
             </span>
@@ -221,7 +252,8 @@ export function App() {
                 onFilterTag={handleFilterTag}
                 onRemoveTag={handleRemoveTag}
                 onAddTag={handleAddTag}
-                onRename={setEditingBookmark}
+                onEdit={setEditingBookmark}
+                onDelete={setDeletingBookmark}
               />
             )}
           </div>
@@ -231,7 +263,7 @@ export function App() {
           key={editingBookmark?.id ?? 'closed'}
           bookmark={editingBookmark}
           onClose={() => setEditingBookmark(null)}
-          onSave={renameBookmark}
+          onSave={editBookmark}
         />
 
         <RenameTagDialog
@@ -240,6 +272,13 @@ export function App() {
           affectedCount={renamingTagCount}
           onClose={() => setRenamingTag(null)}
           onRename={handleRenameTag}
+        />
+
+        <DeleteBookmarkDialog
+          key={deletingBookmark?.id ?? 'closed'}
+          bookmark={deletingBookmark}
+          onClose={() => setDeletingBookmark(null)}
+          onConfirm={handleDeleteBookmark}
         />
 
         <DeleteTagDialog

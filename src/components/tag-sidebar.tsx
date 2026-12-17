@@ -265,10 +265,6 @@ export function TagSidebar({
 
       {/* border-t 和顶部 SidebarHeader 的 border-b 对齐，都是满宽的分割线 */}
       <SidebarFooter className="gap-1 border-t">
-        <p className="px-2 pt-1 pb-1 text-[11px] leading-relaxed text-sidebar-foreground/60">
-          按住 <kbd className="font-sans font-semibold">Ctrl</kbd> /{' '}
-          <kbd className="font-sans font-semibold">⌘</kbd> 点击标签可多选
-        </p>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
