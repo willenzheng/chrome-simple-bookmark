@@ -84,6 +84,13 @@ export function SettingsDialog({
             checked={settings.showTagInitials}
             onCheckedChange={(checked) => onChange('showTagInitials', checked)}
           />
+          <SettingRow
+            id="setting-show-folder-path"
+            label="卡片显示文件夹路径"
+            description="在书签网址下方显示所在文件夹的完整路径。"
+            checked={settings.showFolderPath}
+            onCheckedChange={(checked) => onChange('showFolderPath', checked)}
+          />
         </div>
       </DialogContent>
     </Dialog>

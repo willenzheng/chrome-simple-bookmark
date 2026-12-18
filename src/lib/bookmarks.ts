@@ -23,6 +23,11 @@ export interface BookmarkItem {
   tags: string[]
   dateAdded?: number
   parentId?: string
+  /**
+   * 书签所在的完整文件夹路径，从浏览器顶层书签文件夹到直接父文件夹。
+   * 例如 ["书签栏", "开发", "前端"]；最外层的合成根节点不计入。
+   */
+  folderPath: string[]
 }
 
 /** 从标题里解析出标签数组 */
@@ -75,24 +80,36 @@ export function flattenBookmarks(
 ): BookmarkItem[] {
   const items: BookmarkItem[] = []
 
-  for (const node of nodes) {
-    if (node.url) {
-      items.push({
-        id: node.id,
-        url: node.url,
-        title: node.title,
-        cleanTitle: stripTags(node.title),
-        tags: parseTags(node.title),
-        dateAdded: node.dateAdded,
-        parentId: node.parentId,
-      })
-    }
+  const visit = (
+    currentNodes: readonly chrome.bookmarks.BookmarkTreeNode[],
+    folderPath: string[],
+  ) => {
+    for (const node of currentNodes) {
+      if (node.url) {
+        items.push({
+          id: node.id,
+          url: node.url,
+          title: node.title,
+          cleanTitle: stripTags(node.title),
+          tags: parseTags(node.title),
+          dateAdded: node.dateAdded,
+          parentId: node.parentId,
+          folderPath,
+        })
+      }
 
-    if (node.children) {
-      items.push(...flattenBookmarks(node.children))
+      if (node.children) {
+        // 最外层的合成根节点没有 parentId，它的标题不属于书签所在文件夹。
+        const childFolderPath =
+          node.parentId === undefined
+            ? folderPath
+            : [...folderPath, node.title || '（未命名文件夹）']
+        visit(node.children, childFolderPath)
+      }
     }
   }
 
+  visit(nodes, [])
   return items
 }
 

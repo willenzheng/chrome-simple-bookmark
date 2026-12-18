@@ -5,11 +5,14 @@ export interface Settings {
   openInNewTab: boolean
   /** 侧边栏标签上方是否显示首字母分组 */
   showTagInitials: boolean
+  /** 书签卡片上是否显示所在文件夹路径 */
+  showFolderPath: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   openInNewTab: false,
   showTagInitials: true,
+  showFolderPath: true,
 }
 
 const STORAGE_KEY = 'bookmark-settings'

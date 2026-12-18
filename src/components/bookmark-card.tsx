@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, Pencil, Trash2 } from 'lucide-react'
+import { Check, Copy, ExternalLink, Folder, Pencil, Trash2 } from 'lucide-react'
 import { type MouseEvent, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -19,6 +19,8 @@ interface BookmarkCardProps {
   tagSuggestions: string[]
   /** 点击时在新标签页打开（设置项） */
   openInNewTab: boolean
+  /** 是否显示所在文件夹路径（设置项） */
+  showFolderPath: boolean
   onEdit: (bookmark: BookmarkItem) => void
   onDelete: (bookmark: BookmarkItem) => void
   onFilterTag: (tag: string) => void
@@ -30,6 +32,7 @@ export function BookmarkCard({
   bookmark,
   tagSuggestions,
   openInNewTab,
+  showFolderPath,
   onEdit,
   onDelete,
   onFilterTag,
@@ -80,6 +83,8 @@ export function BookmarkCard({
       window.location.assign(bookmark.url)
     }
   }
+
+  const folderPathText = bookmark.folderPath.join(' / ')
 
   return (
     <ContextMenu>
@@ -136,11 +141,26 @@ export function BookmarkCard({
             />
           </div>
 
-          <div
-            className="text-xs leading-snug break-all text-muted-foreground"
-            title={bookmark.url}
-          >
-            {bookmark.url}
+          <div className="flex min-w-0 flex-col gap-1">
+            <div
+              className="text-xs leading-snug break-all text-muted-foreground"
+              title={bookmark.url}
+            >
+              {bookmark.url}
+            </div>
+
+            {showFolderPath && bookmark.folderPath.length > 0 && (
+              <div
+                className="flex min-w-0 items-start gap-1 text-xs leading-snug text-muted-foreground"
+                title={`所在文件夹：${folderPathText}`}
+              >
+                <Folder aria-hidden className="mt-0.5 size-3 shrink-0" />
+                <span className="sr-only">所在文件夹：</span>
+                <span className="line-clamp-2 min-w-0 break-words">
+                  {folderPathText}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </ContextMenuTrigger>

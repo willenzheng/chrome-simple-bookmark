@@ -247,6 +247,7 @@ export function App() {
                     : '📚 暂无书签'
                 }
                 openInNewTab={settings.openInNewTab}
+                showFolderPath={settings.showFolderPath}
                 // 筛选条件变了就把无限滚动重置回第一屏
                 resetKey={`${selectedTags.join('\u0000')}\u0000${searchQuery}`}
                 onFilterTag={handleFilterTag}

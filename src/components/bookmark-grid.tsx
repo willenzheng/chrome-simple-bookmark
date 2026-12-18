@@ -36,6 +36,8 @@ interface BookmarkGridProps {
   emptyHint: string
   /** 点击书签时在新标签页打开（设置项） */
   openInNewTab: boolean
+  /** 是否在卡片上显示所在文件夹路径（设置项） */
+  showFolderPath: boolean
   /** 筛选/搜索条件变了就换一个 key，用来把无限滚动重置回第一屏 */
   resetKey: string
   onEdit: (bookmark: BookmarkItem) => void
@@ -50,6 +52,7 @@ export function BookmarkGrid({
   tagSuggestions,
   emptyHint,
   openInNewTab,
+  showFolderPath,
   resetKey,
   onEdit,
   onDelete,
@@ -142,6 +145,7 @@ export function BookmarkGrid({
                 bookmark={bookmark}
                 tagSuggestions={tagSuggestions}
                 openInNewTab={openInNewTab}
+                showFolderPath={showFolderPath}
                 onEdit={onEdit}
                 onDelete={onDelete}
                 onFilterTag={onFilterTag}
