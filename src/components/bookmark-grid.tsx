@@ -40,11 +40,19 @@ interface BookmarkGridProps {
   showFolderPath: boolean
   /** 筛选/搜索条件变了就换一个 key，用来把无限滚动重置回第一屏 */
   resetKey: string
+  /** 上一次浏览器会话记住的滚动位置（只在首次挂载时恢复） */
+  initialScrollTop: number
+  /** 滚动时把最新位置交给 App，记到本次浏览器会话的存储里 */
+  onScrollTopChange: (scrollTop: number) => void
   onEdit: (bookmark: BookmarkItem) => void
   onDelete: (bookmark: BookmarkItem) => void
   onFilterTag: (tag: string) => void
   onRemoveTag: (bookmark: BookmarkItem, tag: string) => void
   onAddTag: (bookmark: BookmarkItem, tag: string) => void
+  /** 批量选择模式：卡片点击变成勾选 */
+  selectable: boolean
+  selectedIds: ReadonlySet<string>
+  onToggleSelect: (bookmark: BookmarkItem) => void
 }
 
 export function BookmarkGrid({
@@ -54,20 +62,28 @@ export function BookmarkGrid({
   openInNewTab,
   showFolderPath,
   resetKey,
+  initialScrollTop,
+  onScrollTopChange,
   onEdit,
   onDelete,
   onFilterTag,
   onRemoveTag,
   onAddTag,
+  selectable,
+  selectedIds,
+  onToggleSelect,
 }: BookmarkGridProps) {
   /* ---- 列数：量自己的宽度，跟着容器走（侧栏可拖宽，不能看视口断点） ---- */
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   const [columns, setColumns] = useState(1)
+  // 量完宽度才能恢复滚动位置：量之前是 1 列，内容很高，滚到的位置换个列数就不对了
+  const [columnsReady, setColumnsReady] = useState(false)
 
   useLayoutEffect(() => {
     if (!wrapper) return
     // 先同步量一次，避免首帧出现「先 1 列再跳成 4 列」的抖动
     setColumns(columnCountFor(wrapper.getBoundingClientRect().width))
+    setColumnsReady(true)
     const observer = new ResizeObserver((entries) => {
       setColumns(columnCountFor(entries[0].contentRect.width))
     })
@@ -77,16 +93,61 @@ export function BookmarkGrid({
 
   /* ---- 无限滚动 ---- */
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE)
+  /* ---- 会话内恢复滚动位置 ---- */
+  const [restoreTarget, setRestoreTarget] = useState(initialScrollTop)
 
   // 筛选条件变了就回到第一屏（render 期间调整 state，比 effect 少一次渲染）
   const [lastResetKey, setLastResetKey] = useState(resetKey)
   if (lastResetKey !== resetKey) {
     setLastResetKey(resetKey)
     setVisibleCount(INITIAL_VISIBLE)
+    // 筛选条件变了，还没恢复完的上次滚动位置就不作数了
+    setRestoreTarget(0)
   }
 
   const hasMore = visibleCount < items.length
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null)
+
+  // 滚动停下来后由 App 防抖写入 chrome.storage.session；这里只负责上报
+  useEffect(() => {
+    const scroller =
+      wrapper?.closest<HTMLElement>('[data-slot="bookmark-scroller"]') ?? null
+    if (!scroller) return
+    const handleScroll = () => onScrollTopChange(scroller.scrollTop)
+    scroller.addEventListener('scroll', handleScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', handleScroll)
+  }, [wrapper, onScrollTopChange])
+
+  // 恢复的滚动位置可能比首屏 24 张卡片能滚到的更深：
+  // 不够高就继续补下一批，直到能滚到原位置（或者已经加载完）。
+  useLayoutEffect(() => {
+    if (restoreTarget <= 0 || !wrapper || !columnsReady) return
+    const scroller =
+      wrapper.closest<HTMLElement>('[data-slot="bookmark-scroller"]')
+    if (!scroller) return
+
+    const maxScrollTop = scroller.scrollHeight - scroller.clientHeight
+    if (maxScrollTop >= restoreTarget) {
+      scroller.scrollTop = restoreTarget
+      setRestoreTarget(0)
+      return
+    }
+    if (hasMore) {
+      setVisibleCount((count) => Math.min(items.length, count + LOAD_MORE_STEP))
+      return
+    }
+    // 书签变少了，原位置已经滚不到：停在最底部
+    scroller.scrollTop = Math.max(0, maxScrollTop)
+    setRestoreTarget(0)
+  }, [
+    columns,
+    columnsReady,
+    hasMore,
+    items.length,
+    restoreTarget,
+    visibleCount,
+    wrapper,
+  ])
 
   useEffect(() => {
     if (!sentinel || !hasMore) return
@@ -151,6 +212,9 @@ export function BookmarkGrid({
                 onFilterTag={onFilterTag}
                 onRemoveTag={onRemoveTag}
                 onAddTag={onAddTag}
+                selectable={selectable}
+                selected={selectedIds.has(bookmark.id)}
+                onToggleSelect={onToggleSelect}
               />
             ))}
           </div>

@@ -48,24 +48,29 @@ npm run lint       # oxlint
     ├── index.css              Tailwind + shadcn 主题变量（浅色/深色）
     ├── App.tsx                状态编排：SidebarProvider、筛选、搜索、对话框
     ├── lib/
-    │   └── bookmarks.ts       标签解析/拼接、书签树展开、过滤、chrome API 封装
+    │   ├── bookmarks.ts       标签解析/拼接、书签树展开、过滤、chrome API 封装
+    │   └── theme-options.ts   主题选项的图标和文案
     ├── hooks/
     │   ├── use-bookmarks.ts   读取 + 订阅 chrome.bookmarks 变更 + 所有写操作
-    │   ├── use-theme.ts       深浅色主题（localStorage + .dark class）
+    │   ├── use-theme.ts       主题偏好（浅色 / 深色 / 跟随系统，localStorage + .dark class）
     │   ├── use-settings.ts    设置项（localStorage：bookmark-settings）
     │   ├── use-sidebar-resize.ts  侧栏宽度上下限 / localStorage / resize context
+    │   ├── use-session-view-state.ts  会话内记住标签筛选 / 滚动位置（chrome.storage.session）
     │   └── use-mobile.ts      shadcn Sidebar 用的窄屏检测
     └── components/
         ├── resizable-sidebar.tsx  包在 SidebarProvider 外面，注入 --sidebar-width
-        ├── app-header.tsx         侧栏开关 / 搜索框 / 主题开关
+        ├── app-header.tsx         侧栏开关 / 搜索框
+        ├── theme-selector.tsx     浅色 / 深色 / 跟随系统三选一
         ├── tag-sidebar.tsx        左侧标签栏（shadcn Sidebar + 右键菜单 + 拖拽手柄）
         ├── bookmark-grid.tsx      瀑布流 + 无限滚动 + 空状态
         ├── bookmark-card.tsx      单张书签卡片
+        ├── bulk-selection-bar.tsx 批量选择工具栏（全选 / 添加标签 / 退出）
+        ├── bulk-tag-dialog.tsx    批量添加标签对话框
         ├── tag-input.tsx          「+标签」（平时是 + 图标，点了才展开输入框）
         ├── edit-bookmark-dialog.tsx  编辑书签名称与网址（Dialog）
         ├── rename-tag-dialog.tsx     重命名标签（Dialog）
         ├── delete-tag-dialog.tsx     删除标签确认（AlertDialog）
-        ├── settings-dialog.tsx       设置页（Dialog + Switch）
+        ├── settings-dialog.tsx       设置页（Dialog + 主题三选一 + Switch）
         └── ui/                    shadcn 生成的组件，一般不要手改
 ```
 
@@ -201,6 +206,7 @@ Z   Zebra  中文
 | 从卡片上筛选标签 | 点卡片上的标签丸 |
 | **删掉某个书签上的标签** | **右键点那个标签丸** → 「删除标签」 |
 | 给书签加标签 | 点卡片上的 `+` 图标 → 输入框 ← 建议列表 → Enter / 点建议项 |
+| **批量加标签** | 内容区标题右侧的批量选择图标 → 点卡片勾选 → 工具栏「添加标签」→ 多选已有标签 / 输入新标签 →「添加标签」 |
 | 编辑书签（名称 / 网址） | 右键点卡片 → 「编辑书签」 |
 | 重命名 / 删除整个标签 | 右键点左侧标签栏里的标签 |
 | 复制网址 | 右键点卡片 → 「复制网址」 |
@@ -211,10 +217,78 @@ Z   Zebra  中文
 | **调整标签栏宽度** | **拖动侧栏右边缘的竖条**（`SidebarRail`） |
 | 宽度复位 | **双击**那条竖条，回到 13rem |
 | 收起标签栏 | 拖到最窄后再往左拉一把（超过 48px），或者点左上角的开关 |
+| 接着上次的筛选或搜索继续看 | 新开标签页 / 刷新会恢复上次选中的标签、搜索词和滚动位置；重启浏览器就重置 |
+
+## 批量选择与添加标签
+
+内容区标题右边有个批量选择图标按钮（`ListChecks`，只有图标没有文字；悬停提示和无障碍名称是「批量选择」）。
+点进去后标题下面出现工具栏，每张卡片右上角出现勾选框：
+
+1. 点卡片可勾选 / 取消（焦点在卡片上时 `Space` / `Enter` 也行）。「全选 N 个」选的是
+   **当前筛选 / 搜索结果的全部 N 个**（包括无限滚动还没渲染出来的），全选后按钮变成「取消全选」。
+2. 点「添加标签」打开对话框：可点多个已有标签（再点一次取消 —— 输入框和标签列表都不变），
+   也可输入新标签。选中的标签显示在「已选」区，最后点「添加标签」提交。
+3. 每个书签只补上自己缺的标签（已有某个标签的自动跳过），标题追加对应的 `#标签`。
+   成功后退出批量选择并 toast 结果（成功数 + 跳过数）。
+4. 「退出批量选择」或 `Esc` 退出并清空已选；改搜索词 / 点标签筛选 / 清筛选会**清空已选，但留在批量选择模式**。
+
+几个实现上的注意点：
+
+- 批量选择模式下卡片内容整体 `inert` + `pointer-events-none`，外层 `div` 变成 `role="checkbox"`。
+  这样点卡片只切换勾选，不会同时触发书签跳转，也点不到标签丸 / `+` 输入框。
+- 「全选」用的是 `filtered`（全部匹配项），不是 `visibleItems`（只渲染了前 24 张）。
+- 写回走 `use-bookmarks.ts` 的 `addTagToBookmarks`：入参是标签数组，先给每个书签算出它缺的标签，
+  只对缺至少一个的书签 `update`；`Promise.allSettled` 并行，全部结束后只 `reload()` 一次。
+  返回 `{ updated, skipped, added }`：标题改过的书签数 / 一个都不缺的书签数 / 实际新增的标签次数。
+  个别失败时抛出失败数，对话框保持打开可重试；重试时已经加成功的会被跳过。
+- 筛选条件变化沿用瀑布流那个 `filterKey` 判断，顺手 `setSelectedIds(new Set())`，
+  避免选到看不见的书签。
+- 对话框里点已有标签是「切换选中」，不往输入框里填字，所以不会把列表过滤得只剩一个；
+  输入框只负责过滤 / 输入新标签。一次可以选多个标签提交；标签里不能有空白或 `#`，
+  否则写进标题后会被解析截断。输入框里只是部分匹配的过滤词不会被当成新标签提交 ——
+  要新建就点「添加新标签「xxx」」按钮（或输入完整的新标签后按 Enter）。
+
+## 会话内记住标签筛选、搜索词和滚动位置
+
+在同一次 Chrome 运行期间，新开标签页 / 刷新会恢复上次选中的标签、搜索词和书签列表的滚动位置；
+**关掉浏览器重新打开就回到「全部书签」、搜索框为空、滚动到顶**。
+
+用的是 `chrome.storage.session`（manifest 里加了 `storage` 权限）：
+
+| 键 | 内容 |
+|---|---|
+| `bookmark-session-selected-tags` | `selectedTags` 的完整数组（含「无标签」哨兵） |
+| `bookmark-session-search-query` | `searchQuery` 原样字符串（非空时按全局搜索，标签选择为空） |
+| `bookmark-session-scroll-top` | `[data-slot="bookmark-scroller"]` 的 `scrollTop` |
+
+`use-session-view-state.ts` 负责读 / 写；`BookmarkGrid` 负责恢复滚动：
+
+- 初始要等会话状态也读完才渲染列表（`bookmarksLoading || !sessionViewReady`），
+  否则会先闪一下「全部书签」。
+- 标签 / 搜索词变化立刻写；滚动位置停止 150ms 后写，`pagehide` 时再 flush 一次。
+  页面加载时只读一次，不做跨标签页的实时同步。
+- 搜索是全局的：恢复非空搜索词时选中的标签一定为空；只剩空白的搜索词不算搜索。
+- 恢复滚动位置要等列数测完（`columnsReady`）。首屏只渲染 24 张，可能滚不到上次的位置：
+  在 `useLayoutEffect` 里比较 `scrollHeight - clientHeight`，不够就再 `+24` 张，
+  直到够高 / 加载完，再把 `scrollTop` 设回去。列数没量完就恢复，会在 1 列排版下算错高度。
+- 重启浏览器后 `chrome.storage.session` 自动没了，不用自己清理。
+  普通网页（`npm run dev`）里没有这个 API，退回 `sessionStorage`，只保证当前标签页刷新能恢复。
+
+## 主题
+
+「浅色 / 深色 / 跟随系统」三选一放在侧栏左下角的「设置」对话框顶部。
+
+- 偏好单独保存在 `localStorage.bookmark-theme`：`'light' | 'dark' | 'system'`，没存过默认 `'system'`。
+- 选择「跟随系统」时，通过 `matchMedia('(prefers-color-scheme: dark)')` 解析实际颜色，
+  切换 `.dark` class 和 `color-scheme`，并订阅 `change` 事件；系统主题变化时页面会实时跟着切换，
+  不需要刷新，也不改写用户偏好。
+- `useTheme()` 返回 `theme`（用户偏好，用来标记选中项）、`resolvedTheme`（实际 `light` / `dark`，
+  用来切换样式和传给 Sonner）和 `setTheme`。
+- 旧版本已经存下的 `'light'` / `'dark'` 会继续按显式模式使用；新安装默认跟随系统。
 
 ## 设置
 
-入口在侧栏左下角（齿轮图标），弹一个 `Dialog`。目前三个开关：
+入口在侧栏左下角（齿轮图标），弹一个 `Dialog`。最上面是主题三选一，下面三个开关：
 
 | 设置项 | 默认 | 作用 |
 |---|---|---|
@@ -394,9 +468,10 @@ React 会跳过整棵子树 —— 书签卡片网格不会跟着重渲染。
 | 编辑书签 | `openEditModal()` 定义了但**从来没有被调用**，功能实际不可达 | 卡片右键菜单 → 「编辑书签」 |
 | 删除标签 | 卡片上有个 `×` 小按钮，容易误触 | 去掉 `×`，改成右键标签丸 → 「删除标签」 |
 | 加标签 | 输入框常驻在卡片上 | 平时只显示 `+` 图标，点了才展开 |
+| 批量加标签 | 没有 | 2.0 新增：批量选择 → 添加标签；对话框里可多选已有标签 / 输入新标签，已有某标签的自动跳过 |
 | 打开书签 | 只有标题那一小段能点 | 整张卡片都能点（标签、输入框除外） |
 | 分页 | 每页 12 个 + 分页条 | 取消分页，一次性渲染 |
-| 顶部标题 | 有「📌 我的书签」名称和图标 | 去掉了，只留侧栏开关 / 搜索 / 主题 |
+| 顶部标题 | 有「📌 我的书签」名称和图标 | 去掉了，只留侧栏开关 / 搜索 |
 | 左侧标签栏 | 手写 `<aside>` + `<ul>` + `<li>` | shadcn `Sidebar`，可折叠、可拖宽，窄屏变抽屉 |
 | 标签的 `#` 前缀 | 侧栏和卡片标签丸上都带 `#` | 界面里全部去掉（存储格式不变，标题里仍然是 `#标签`） |
 | 侧栏字号 | — | 每行 `12px`、行高 `28px`，标签和计数同字号 |
@@ -447,10 +522,11 @@ portaled 的节点在 DOM 上不属于卡片，因此会被排除掉。改这块
   那条规则的优先级和普通工具类一样，靠顺序定胜负不可靠。
 - `next-themes` 还在 `package.json` 里，但已无代码引用 —— 它是 shadcn 的 `sonner`
   组件声明的依赖，重新执行 `npx shadcn add sonner --overwrite` 会把它装回来。
-- `oxlint` 还剩 5 条 warning，全都在 shadcn 生成的代码或合理的 external-sync 用法里：
+- `oxlint` 还剩 7 条 warning，全都在 shadcn 生成的代码或合理的 external-sync 用法里：
   `button.tsx` / `badge.tsx` / `sidebar.tsx`（导出常量或 hook 会影响 Fast Refresh）、
-  `use-mobile.ts`（effect 里读 matchMedia）、`use-bookmarks.ts`（effect 里读 chrome API
-  —— 这正是「和外部系统同步」的正当用法）。
+  `use-mobile.ts`（effect 里读 matchMedia）、`use-bookmarks.ts`（effect 里读 chrome API）、
+  `bookmark-grid.tsx`（量容器宽度 / 按列数恢复滚动位置时同步 layout state）——
+  这正是「和外部系统同步」的正当用法。
 - 书签图标（favicon）没有做，和旧版一致（避免给新标签页引入外部网络请求）。
 
 ## 测这类东西的一个坑

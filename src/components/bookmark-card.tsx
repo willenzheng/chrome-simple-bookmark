@@ -1,6 +1,7 @@
 import { Check, Copy, ExternalLink, Folder, Pencil, Trash2 } from 'lucide-react'
-import { type MouseEvent, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useState } from 'react'
 import { toast } from 'sonner'
+import { cn } from 'cn'
 
 import { TagInput } from '@/components/tag-input'
 import { Badge } from '@/components/ui/badge'
@@ -26,6 +27,11 @@ interface BookmarkCardProps {
   onFilterTag: (tag: string) => void
   onRemoveTag: (bookmark: BookmarkItem, tag: string) => void
   onAddTag: (bookmark: BookmarkItem, tag: string) => void
+  /** 批量选择模式：整张卡片作为一个可勾选项 */
+  selectable: boolean
+  selected: boolean
+  /** 批量选择模式下切换当前书签的选中状态 */
+  onToggleSelect: (bookmark: BookmarkItem) => void
 }
 
 export function BookmarkCard({
@@ -38,6 +44,9 @@ export function BookmarkCard({
   onFilterTag,
   onRemoveTag,
   onAddTag,
+  selectable,
+  selected,
+  onToggleSelect,
 }: BookmarkCardProps) {
   const [copied, setCopied] = useState(false)
 
@@ -71,6 +80,13 @@ export function BookmarkCard({
   const handleCardClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
     if (!event.currentTarget.contains(target)) return
+
+    // 批量选择模式下整张卡片用来勾选，不打开书签
+    if (selectable) {
+      onToggleSelect(bookmark)
+      return
+    }
+
     if (target.closest('button, a, input, [role="button"]')) return
 
     // 拖选文字时不跳走
@@ -84,83 +100,136 @@ export function BookmarkCard({
     }
   }
 
+  const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!selectable) return
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      onToggleSelect(bookmark)
+    }
+  }
+
   const folderPathText = bookmark.folderPath.join(' / ')
 
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
+          role={selectable ? 'checkbox' : undefined}
+          aria-checked={selectable ? selected : undefined}
+          aria-label={
+            selectable
+              ? `选择书签：${bookmark.cleanTitle || '（无标题）'}`
+              : undefined
+          }
+          tabIndex={selectable ? 0 : undefined}
+          onKeyDown={handleCardKeyDown}
           onClick={handleCardClick}
-          className="flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground transition-[box-shadow,transform,background-color] duration-150 ease-out hover:shadow-md card-pressed:scale-[0.98] card-pressed:bg-muted card-pressed:shadow-sm"
+          className={cn(
+            'relative flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground transition-[box-shadow,transform,background-color] duration-150 ease-out hover:shadow-md card-pressed:scale-[0.98] card-pressed:bg-muted card-pressed:shadow-sm',
+            selectable &&
+              'outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+            selected && 'border-primary bg-accent ring-1 ring-primary/40',
+          )}
         >
-          <a
-            href={bookmark.url}
-            title={bookmark.cleanTitle}
-            target={openInNewTab ? '_blank' : undefined}
-            rel={openInNewTab ? 'noreferrer' : undefined}
-            className="text-sm leading-snug font-medium break-words"
-          >
-            {bookmark.cleanTitle || '（无标题）'}
-          </a>
-
-          <div className="flex flex-wrap items-center gap-1">
-            {bookmark.tags.map((tag) => (
-              <ContextMenu key={tag}>
-                <ContextMenuTrigger asChild>
-                  {/* stopPropagation 让右键菜单只开标签这一个，不连带开卡片的 */}
-                  <Badge
-                    variant="secondary"
-                    onContextMenu={(event) => event.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onFilterTag(tag)}
-                      title="点击筛选此标签，右键可删除"
-                      className="cursor-pointer hover:underline"
-                    >
-                      {tag}
-                    </button>
-                  </Badge>
-                </ContextMenuTrigger>
-                <ContextMenuContent className="w-40">
-                  <ContextMenuItem
-                    variant="destructive"
-                    onSelect={() => onRemoveTag(bookmark, tag)}
-                  >
-                    <Trash2 aria-hidden />
-                    删除标签
-                  </ContextMenuItem>
-                </ContextMenuContent>
-              </ContextMenu>
-            ))}
-
-            <TagInput
-              suggestions={tagSuggestions}
-              taken={bookmark.tags}
-              onCommit={(tag) => onAddTag(bookmark, tag)}
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-1">
-            <div
-              className="text-xs leading-snug break-all text-muted-foreground"
-              title={bookmark.url}
+          {selectable && (
+            <span
+              aria-hidden
+              className={cn(
+                'absolute top-2.5 right-2.5 flex size-4 items-center justify-center rounded-[4px] border transition-colors',
+                selected
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-muted-foreground/40 bg-background',
+              )}
             >
-              {bookmark.url}
+              {selected && (
+                <Check className="size-3" strokeWidth={3} aria-hidden />
+              )}
+            </span>
+          )}
+
+          {/*
+           * 批量选择时禁用卡片里的一切交互（链接、标签丸、+ 输入框），
+           * 点击和键盘焦点都回到最外层这个 checkbox 上。
+           */}
+          <div
+            className={cn(
+              'flex min-w-0 flex-col gap-2',
+              selectable && 'pointer-events-none',
+            )}
+            inert={selectable}
+          >
+            <a
+              href={bookmark.url}
+              title={bookmark.cleanTitle}
+              target={openInNewTab ? '_blank' : undefined}
+              rel={openInNewTab ? 'noreferrer' : undefined}
+              className={cn(
+                'text-sm leading-snug font-medium break-words',
+                selectable && 'pr-5',
+              )}
+            >
+              {bookmark.cleanTitle || '（无标题）'}
+            </a>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {bookmark.tags.map((tag) => (
+                <ContextMenu key={tag}>
+                  <ContextMenuTrigger asChild>
+                    {/* stopPropagation 让右键菜单只开标签这一个，不连带开卡片的 */}
+                    <Badge
+                      variant="secondary"
+                      onContextMenu={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onFilterTag(tag)}
+                        title="点击筛选此标签，右键可删除"
+                        className="cursor-pointer hover:underline"
+                      >
+                        {tag}
+                      </button>
+                    </Badge>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent className="w-40">
+                    <ContextMenuItem
+                      variant="destructive"
+                      onSelect={() => onRemoveTag(bookmark, tag)}
+                    >
+                      <Trash2 aria-hidden />
+                      删除标签
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
+              ))}
+
+              <TagInput
+                suggestions={tagSuggestions}
+                taken={bookmark.tags}
+                onCommit={(tag) => onAddTag(bookmark, tag)}
+              />
             </div>
 
-            {showFolderPath && bookmark.folderPath.length > 0 && (
+            <div className="flex min-w-0 flex-col gap-1">
               <div
-                className="flex min-w-0 items-start gap-1 text-xs leading-snug text-muted-foreground"
-                title={`所在文件夹：${folderPathText}`}
+                className="text-xs leading-snug break-all text-muted-foreground"
+                title={bookmark.url}
               >
-                <Folder aria-hidden className="mt-0.5 size-3 shrink-0" />
-                <span className="sr-only">所在文件夹：</span>
-                <span className="line-clamp-2 min-w-0 break-words">
-                  {folderPathText}
-                </span>
+                {bookmark.url}
               </div>
-            )}
+
+              {showFolderPath && bookmark.folderPath.length > 0 && (
+                <div
+                  className="flex min-w-0 items-start gap-1 text-xs leading-snug text-muted-foreground"
+                  title={`所在文件夹：${folderPathText}`}
+                >
+                  <Folder aria-hidden className="mt-0.5 size-3 shrink-0" />
+                  <span className="sr-only">所在文件夹：</span>
+                  <span className="line-clamp-2 min-w-0 break-words">
+                    {folderPathText}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </ContextMenuTrigger>

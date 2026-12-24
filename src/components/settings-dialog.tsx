@@ -9,11 +9,15 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { ThemeSelector } from '@/components/theme-selector'
 import type { Settings } from '@/hooks/use-settings'
+import type { Theme } from '@/hooks/use-theme'
 
 interface SettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  theme: Theme
+  onThemeChange: (theme: Theme) => void
   settings: Settings
   onChange: <K extends keyof Settings>(key: K, value: Settings[K]) => void
 }
@@ -56,6 +60,8 @@ function SettingRow({
 export function SettingsDialog({
   open,
   onOpenChange,
+  theme,
+  onThemeChange,
   settings,
   onChange,
 }: SettingsDialogProps) {
@@ -65,11 +71,20 @@ export function SettingsDialog({
         <DialogHeader>
           <DialogTitle>设置</DialogTitle>
           <DialogDescription>
-            改动会立刻生效，并记在这台浏览器里。
+            主题和其他改动会立刻生效，并记在这台浏览器里。
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col divide-y">
+          <div className="flex flex-col gap-2 py-3">
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium">主题</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                选择浅色、深色，或跟随系统设置自动切换。
+              </p>
+            </div>
+            <ThemeSelector value={theme} onChange={onThemeChange} />
+          </div>
           <SettingRow
             id="setting-open-in-new-tab"
             label="在新标签页打开书签"

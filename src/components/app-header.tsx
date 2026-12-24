@@ -1,23 +1,14 @@
-import { Moon, Search, Sun, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SidebarTrigger } from '@/components/ui/sidebar'
-import type { Theme } from '@/hooks/use-theme'
 
 interface AppHeaderProps {
-  theme: Theme
-  onToggleTheme: () => void
   searchQuery: string
   onSearchChange: (value: string) => void
 }
 
-export function AppHeader({
-  theme,
-  onToggleTheme,
-  searchQuery,
-  onSearchChange,
-}: AppHeaderProps) {
+export function AppHeader({ searchQuery, onSearchChange }: AppHeaderProps) {
   // h-12 和左侧 SidebarHeader 的 h-12 对齐，保证两栏顶部高度一致
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3 py-0">
@@ -47,21 +38,6 @@ export function AppHeader({
             </button>
           )}
         </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={onToggleTheme}
-          aria-label={theme === 'dark' ? '切换到亮色模式' : '切换到深色模式'}
-          title={theme === 'dark' ? '切换到亮色模式' : '切换到深色模式'}
-        >
-          {theme === 'dark' ? (
-            <Sun className="size-4" aria-hidden />
-          ) : (
-            <Moon className="size-4" aria-hidden />
-          )}
-        </Button>
       </div>
     </header>
   )

@@ -1,9 +1,11 @@
-import { useCallback, useMemo, useState } from 'react'
-import { X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ListChecks, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { AppHeader } from '@/components/app-header'
 import { BookmarkGrid } from '@/components/bookmark-grid'
+import { BulkSelectionBar } from '@/components/bulk-selection-bar'
+import { BulkTagDialog } from '@/components/bulk-tag-dialog'
 import { DeleteBookmarkDialog } from '@/components/delete-bookmark-dialog'
 import { DeleteTagDialog } from '@/components/delete-tag-dialog'
 import { EditBookmarkDialog } from '@/components/edit-bookmark-dialog'
@@ -11,10 +13,12 @@ import { RenameTagDialog } from '@/components/rename-tag-dialog'
 import { TagSidebar } from '@/components/tag-sidebar'
 import { ResizableSidebarProvider } from '@/components/resizable-sidebar'
 import { SettingsDialog } from '@/components/settings-dialog'
+import { Button } from '@/components/ui/button'
 import { SidebarInset } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useBookmarks } from '@/hooks/use-bookmarks'
+import { useSessionViewState } from '@/hooks/use-session-view-state'
 import { useSettings } from '@/hooks/use-settings'
 import { useTheme } from '@/hooks/use-theme'
 import {
@@ -26,23 +30,39 @@ import {
 } from '@/lib/bookmarks'
 
 export function App() {
-  const { theme, toggleTheme } = useTheme()
+  const { theme, resolvedTheme, setTheme } = useTheme()
   const { settings, updateSetting } = useSettings()
   const {
     bookmarks,
-    loading,
+    loading: bookmarksLoading,
     error,
     editBookmark,
     deleteBookmark,
     addTag,
     removeTag,
+    addTagToBookmarks,
     renameTagGlobally,
     deleteTagGlobally,
   } = useBookmarks()
 
-  // 多选标签；selectedTags=[] 表示「全部书签」
-  const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
+  // 多选标签（selectedTags=[] 表示「全部书签」）、搜索词和滚动位置
+  // 只在本次浏览器会话里记住（chrome.storage.session），
+  // 新标签页 / 刷新后恢复，浏览器重启后自动清空。
+  const {
+    ready: sessionViewReady,
+    selectedTags,
+    setSelectedTags,
+    searchQuery,
+    setSearchQuery,
+    initialScrollTop,
+    rememberScrollTop,
+  } = useSessionViewState()
+  const loading = bookmarksLoading || !sessionViewReady
+
+  // 批量选择：selecting 是模式开关，selectedIds 是已选书签的 id
+  const [selecting, setSelecting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [bulkTagDialogOpen, setBulkTagDialogOpen] = useState(false)
 
   const [editingBookmark, setEditingBookmark] = useState<BookmarkItem | null>(
     null,
@@ -63,6 +83,38 @@ export function App() {
     () => filterBookmarks(bookmarks, { selectedTags, searchQuery }),
     [bookmarks, selectedTags, searchQuery],
   )
+
+  const filterKey = `${selectedTags.join('\u0000')}\u0000${searchQuery}`
+
+  // 筛选 / 搜索条件变了就清空已选：旧选择里有些书签可能已经看不到了
+  const [lastFilterKey, setLastFilterKey] = useState(filterKey)
+  if (lastFilterKey !== filterKey) {
+    setLastFilterKey(filterKey)
+    if (selectedIds.size > 0) setSelectedIds(new Set())
+    if (bulkTagDialogOpen) setBulkTagDialogOpen(false)
+  }
+
+  const selectedBookmarks = useMemo(
+    () => filtered.filter((bookmark) => selectedIds.has(bookmark.id)),
+    [filtered, selectedIds],
+  )
+  const allSelected =
+    filtered.length > 0 &&
+    filtered.every((bookmark) => selectedIds.has(bookmark.id))
+
+  /** 批量加标签对话框里的已有标签建议（附带已选书签里有几个已经带它） */
+  const bulkTagSuggestions = useMemo(() => {
+    const existingCounts = new Map<string, number>()
+    for (const bookmark of selectedBookmarks) {
+      for (const tag of bookmark.tags) {
+        existingCounts.set(tag, (existingCounts.get(tag) ?? 0) + 1)
+      }
+    }
+    return tags.map(({ tag }) => ({
+      tag,
+      existingCount: existingCounts.get(tag) ?? 0,
+    }))
+  }, [selectedBookmarks, tags])
 
   /** 统一的错误提示包装 */
   const withErrorToast = useCallback(
@@ -89,20 +141,20 @@ export function App() {
       return multi ? [...previous, tag] : [tag]
     })
     setSearchQuery('')
-  }, [])
+  }, [setSearchQuery, setSelectedTags])
 
   /** 点击卡片上的标签丸 —— 等价于单选该标签 */
   const handleFilterTag = useCallback((tag: string) => {
     setSelectedTags([tag])
     setSearchQuery('')
-  }, [])
+  }, [setSearchQuery, setSelectedTags])
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value)
     // 搜索是全局的：开始搜索就清掉标签选择，
     // 否则侧栏会高亮着一个已经不起作用的标签（和「点标签清空搜索」对称）
     if (value.trim()) setSelectedTags([])
-  }, [])
+  }, [setSearchQuery, setSelectedTags])
 
   const handleAddTag = useCallback(
     (bookmark: BookmarkItem, tag: string) => {
@@ -129,7 +181,7 @@ export function App() {
       )
       toast.success(`已把 ${oldTag} 重命名为 ${newTag}`)
     },
-    [renameTagGlobally, withErrorToast],
+    [renameTagGlobally, setSelectedTags, withErrorToast],
   )
 
   const handleDeleteBookmark = useCallback(
@@ -148,8 +200,94 @@ export function App() {
       setSelectedTags((previous) => previous.filter((item) => item !== tag))
       toast.success(`已删除标签 ${tag}`)
     },
-    [deleteTagGlobally, withErrorToast],
+    [deleteTagGlobally, setSelectedTags, withErrorToast],
   )
+
+  const startSelecting = useCallback(() => {
+    setSelectedIds(new Set())
+    setSelecting(true)
+  }, [])
+
+  const handleToggleSelect = useCallback((bookmark: BookmarkItem) => {
+    setSelectedIds((previous) => {
+      const next = new Set(previous)
+      if (next.has(bookmark.id)) next.delete(bookmark.id)
+      else next.add(bookmark.id)
+      return next
+    })
+  }, [])
+
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectedIds((previous) => {
+      if (filtered.length === 0) return previous
+      if (filtered.every((bookmark) => previous.has(bookmark.id))) {
+        return new Set()
+      }
+      return new Set(filtered.map((bookmark) => bookmark.id))
+    })
+  }, [filtered])
+
+  const exitSelecting = useCallback(() => {
+    setSelecting(false)
+    setSelectedIds(new Set())
+    setBulkTagDialogOpen(false)
+  }, [])
+
+  /** 把选中的标签都加到选中的书签上（每个书签已有某个标签就跳过那个） */
+  const handleBulkAddTags = useCallback(
+    async (tags: string[]) => {
+      const targets = selectedBookmarks
+      if (targets.length === 0 || tags.length === 0) return
+
+      const result = await addTagToBookmarks(targets, tags)
+      if (tags.length === 1) {
+        const tag = tags[0]
+        if (result.updated === 0) {
+          toast.info(`这 ${targets.length} 个书签都已有标签 #${tag} 了`)
+        } else if (result.skipped > 0) {
+          toast.success(
+            `已给 ${result.updated} 个书签添加标签 #${tag}（${result.skipped} 个已有该标签）`,
+          )
+        } else {
+          toast.success(`已给 ${result.updated} 个书签添加标签 #${tag}`)
+        }
+      } else {
+        const tagText = tags.map((tag) => `#${tag}`).join(' ')
+        if (result.updated === 0) {
+          toast.info(`这 ${targets.length} 个书签都已有这些标签：${tagText}`)
+        } else if (result.skipped > 0) {
+          toast.success(
+            `已给 ${result.updated} 个书签添加标签：${tagText}（${result.skipped} 个已有全部所选标签）`,
+          )
+        } else {
+          toast.success(`已给 ${result.updated} 个书签添加标签：${tagText}`)
+        }
+      }
+
+      exitSelecting()
+    },
+    [addTagToBookmarks, exitSelecting, selectedBookmarks],
+  )
+
+  // 批量选择模式下按 Esc 退出（打开着的对话框 / 菜单优先处理自己的 Esc）
+  useEffect(() => {
+    if (!selecting) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"]',
+        )
+      ) {
+        return
+      }
+      setSelecting(false)
+      setSelectedIds(new Set())
+      setBulkTagDialogOpen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selecting])
 
   const contentTitle = searchQuery.trim()
     ? `搜索结果: "${searchQuery}"`
@@ -188,8 +326,6 @@ export function App() {
 
         <SidebarInset className="min-w-0 overflow-hidden">
           <AppHeader
-            theme={theme}
-            onToggleTheme={toggleTheme}
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
           />
@@ -201,7 +337,7 @@ export function App() {
             </p>
           )}
 
-          <div className="flex items-baseline justify-between gap-4 px-5 pt-4 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-3">
             <div className="flex min-w-0 items-center gap-1">
               <h2 className="truncate text-sm font-medium">{contentTitle}</h2>
               {selectedTags.length > 0 && (
@@ -216,10 +352,37 @@ export function App() {
                 </button>
               )}
             </div>
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {filtered.length} 个书签
-            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {filtered.length} 个书签
+              </span>
+              {!selecting && filtered.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  onClick={startSelecting}
+                  aria-label="批量选择"
+                  title="批量选择：批量选中书签并添加标签"
+                >
+                  <ListChecks aria-hidden />
+                </Button>
+              )}
+            </div>
           </div>
+
+          {selecting && (
+            <div className="px-5 pb-3">
+              <BulkSelectionBar
+                selectedCount={selectedBookmarks.length}
+                totalCount={filtered.length}
+                allSelected={allSelected}
+                onToggleAll={handleToggleSelectAll}
+                onAddTag={() => setBulkTagDialogOpen(true)}
+                onCancel={exitSelecting}
+              />
+            </div>
+          )}
 
           {/* @container：卡片列的断点跟着「内容区宽度」走，而不是视口宽度
               —— 侧栏是能拖着改宽度的 */}
@@ -249,12 +412,17 @@ export function App() {
                 openInNewTab={settings.openInNewTab}
                 showFolderPath={settings.showFolderPath}
                 // 筛选条件变了就把无限滚动重置回第一屏
-                resetKey={`${selectedTags.join('\u0000')}\u0000${searchQuery}`}
+                resetKey={filterKey}
+                initialScrollTop={initialScrollTop}
+                onScrollTopChange={rememberScrollTop}
                 onFilterTag={handleFilterTag}
                 onRemoveTag={handleRemoveTag}
                 onAddTag={handleAddTag}
                 onEdit={setEditingBookmark}
                 onDelete={setDeletingBookmark}
+                selectable={selecting}
+                selectedIds={selectedIds}
+                onToggleSelect={handleToggleSelect}
               />
             )}
           </div>
@@ -289,14 +457,25 @@ export function App() {
           onConfirm={handleDeleteTag}
         />
 
+        <BulkTagDialog
+          key={bulkTagDialogOpen ? 'open' : 'closed'}
+          open={bulkTagDialogOpen}
+          count={selectedBookmarks.length}
+          suggestions={bulkTagSuggestions}
+          onClose={() => setBulkTagDialogOpen(false)}
+          onAddTags={handleBulkAddTags}
+        />
+
         <SettingsDialog
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
+          theme={theme}
+          onThemeChange={setTheme}
           settings={settings}
           onChange={updateSetting}
         />
 
-        <Toaster theme={theme} position="bottom-right" />
+        <Toaster theme={resolvedTheme} position="bottom-right" />
       </ResizableSidebarProvider>
     </TooltipProvider>
   )

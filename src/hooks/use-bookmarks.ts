@@ -4,6 +4,7 @@ import {
   type BookmarkItem,
   formatTitle,
   loadBookmarks,
+  normalizeTagInput,
   removeBookmark,
   subscribeToBookmarkChanges,
   updateBookmark,
@@ -11,6 +12,15 @@ import {
 
 /** chrome 事件经常连续触发（比如批量改标题），合并成一次重载 */
 const RELOAD_DEBOUNCE_MS = 80
+
+export interface BulkAddTagResult {
+  /** 标题被修改的书签数 */
+  updated: number
+  /** 已经包含全部所选标签、标题没变的书签数 */
+  skipped: number
+  /** 实际新增的「书签 × 标签」数量 */
+  added: number
+}
 
 export function useBookmarks() {
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([])
@@ -84,6 +94,67 @@ export function useBookmarks() {
     [setBookmarkTags],
   )
 
+  /**
+   * 给多个书签批量加标签：每个书签只补上它还没有的那些标签，
+   * 一个都不缺的不改标题。所有书签并行写回，全部结束后只 reload 一次。
+   * 个别书签失败不会中断其他书签；全部处理完再把失败抛给调用方重试。
+   */
+  const addTagToBookmarks = useCallback(
+    async (
+      targets: readonly BookmarkItem[],
+      rawTags: readonly string[],
+    ): Promise<BulkAddTagResult> => {
+      const tags = [
+        ...new Set(
+          rawTags.map((tag) => normalizeTagInput(tag)).filter(Boolean),
+        ),
+      ]
+      if (tags.length === 0) throw new Error('标签名不能为空')
+      for (const tag of tags) {
+        if (/[#\s]/.test(tag)) throw new Error('标签名不能包含空白或 #')
+      }
+
+      const pending = targets
+        .map((bookmark) => ({
+          bookmark,
+          missing: tags.filter((tag) => !bookmark.tags.includes(tag)),
+        }))
+        .filter((entry) => entry.missing.length > 0)
+
+      const results = await Promise.allSettled(
+        pending.map(({ bookmark, missing }) =>
+          updateBookmark(bookmark.id, {
+            title: formatTitle(bookmark.cleanTitle, [
+              ...bookmark.tags,
+              ...missing,
+            ]),
+          }),
+        ),
+      )
+      if (pending.length > 0) await reload()
+
+      const failed = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === 'rejected',
+      )
+      if (failed.length > 0) {
+        const reason = failed[0].reason
+        throw new Error(
+          `${failed.length} 个书签更新失败：${
+            reason instanceof Error ? reason.message : String(reason)
+          }`,
+        )
+      }
+
+      return {
+        updated: pending.length,
+        skipped: targets.length - pending.length,
+        added: pending.reduce((total, entry) => total + entry.missing.length, 0),
+      }
+    },
+    [reload],
+  )
+
   /** 全局重命名标签：所有带该标签的书签一起改 */
   const renameTagGlobally = useCallback(
     async (oldTag: string, newTag: string) => {
@@ -147,6 +218,7 @@ export function useBookmarks() {
     deleteBookmark,
     addTag,
     removeTag,
+    addTagToBookmarks,
     renameTagGlobally,
     deleteTagGlobally,
   }
