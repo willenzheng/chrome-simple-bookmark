@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ListChecks, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { AppHeader } from '@/components/app-header'
@@ -13,7 +12,6 @@ import { RenameTagDialog } from '@/components/rename-tag-dialog'
 import { TagSidebar } from '@/components/tag-sidebar'
 import { ResizableSidebarProvider } from '@/components/resizable-sidebar'
 import { SettingsDialog } from '@/components/settings-dialog'
-import { Button } from '@/components/ui/button'
 import { SidebarInset } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -326,6 +324,14 @@ export function App() {
 
         <SidebarInset className="min-w-0 overflow-hidden">
           <AppHeader
+            title={contentTitle}
+            count={filtered.length}
+            onClearFilter={
+              selectedTags.length > 0 ? () => setSelectedTags([]) : undefined
+            }
+            onStartSelecting={
+              !selecting && filtered.length > 0 ? startSelecting : undefined
+            }
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
           />
@@ -337,42 +343,8 @@ export function App() {
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-3">
-            <div className="flex min-w-0 items-center gap-1">
-              <h2 className="truncate text-sm font-medium">{contentTitle}</h2>
-              {selectedTags.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTags([])}
-                  aria-label="清除当前筛选"
-                  title="清除当前筛选"
-                  className="shrink-0 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {filtered.length} 个书签
-              </span>
-              {!selecting && filtered.length > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-xs"
-                  onClick={startSelecting}
-                  aria-label="批量选择"
-                  title="批量选择：批量选中书签并添加标签"
-                >
-                  <ListChecks aria-hidden />
-                </Button>
-              )}
-            </div>
-          </div>
-
           {selecting && (
-            <div className="px-5 pb-3">
+            <div className="px-5 pt-3 pb-3">
               <BulkSelectionBar
                 selectedCount={selectedBookmarks.length}
                 totalCount={filtered.length}
@@ -388,7 +360,7 @@ export function App() {
               —— 侧栏是能拖着改宽度的 */}
           <div
             data-slot="bookmark-scroller"
-            className="@container min-h-0 flex-1 overflow-y-auto px-5 pb-4"
+            className="@container min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-4"
           >
             {error && (
               <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
