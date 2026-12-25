@@ -59,7 +59,7 @@ npm run lint       # oxlint
     │   └── use-mobile.ts      shadcn Sidebar 用的窄屏检测
     └── components/
         ├── resizable-sidebar.tsx  包在 SidebarProvider 外面，注入 --sidebar-width
-        ├── app-header.tsx         侧栏开关 / 当前标题 / 书签数量 / 批量选择入口 / 搜索框
+        ├── app-header.tsx         侧栏开关 / 当前标题 / 书签数量 / 随机排序 / 批量选择入口 / 搜索框
         ├── theme-selector.tsx     浅色 / 深色 / 跟随系统三选一
         ├── tag-sidebar.tsx        左侧标签栏（shadcn Sidebar + 右键菜单 + 拖拽手柄）
         ├── bookmark-grid.tsx      瀑布流 + 无限滚动 + 空状态
@@ -203,6 +203,7 @@ Z   Zebra  中文
 | 打开书签 | 点卡片任意空白处，或点卡片标题 |
 | 查看书签所在文件夹 | 看卡片网址下方的文件夹路径；最多显示两行，悬停可看完整路径 |
 | 按标签筛选 | 点左侧标签；按住 `Ctrl` / `⌘` 可多选（取交集）；再次点击已选中的标签可取消选择；顶栏标题旁的 × 可一键清除筛选 |
+| 随机排序当前书签 | 点顶栏的随机排序图标（`Shuffle`）；切换标签或搜索词后恢复原有顺序 |
 | 从卡片上筛选标签 | 点卡片上的标签丸 |
 | **删掉某个书签上的标签** | **右键点那个标签丸** → 「删除标签」 |
 | 给书签加标签 | 点卡片上的 `+` 图标 → 输入框 ← 建议列表 → Enter / 点建议项 |
@@ -334,11 +335,21 @@ const blocks = showTagInitials
 **文件夹路径** —— `App` 把 `settings.showFolderPath` 逐层传给 `BookmarkGrid` 和
 `BookmarkCard`，关掉时卡片不再渲染网址下方的路径行；文件夹路径数据仍照常从书签树派生。
 
+**随机排序** —— 顶栏的「随机排序」按钮调用 `App` 的 `handleShuffle`：把当前 `filtered`
+里的书签 id 用 `shuffleList` 洗一次，存进 `shuffledIds` state；`orderedFiltered` 再按这个
+id 顺序排出当前显示列表。`filterKey`（标签 / 搜索条件）一变就清空 `shuffledIds`，
+回到浏览器书签树的原有顺序。
+
 ## 瀑布流 + 无限滚动
 
 右侧书签用**瀑布流**排，卡片高度不一样也能贴紧，不留大块空白。
 标题和网址都是**完整展示**的（没有 `line-clamp` / `truncate`），所以高度差异很大 ——
 这正是要用瀑布流的原因。
+
+书签默认按 `chrome.bookmarks.getTree()` 展开的原有顺序展示。顶栏的「随机排序」按钮会把
+**当前筛选 / 搜索结果**用 Fisher–Yates 洗一次牌（只在 `App` 的 state 里记住这次的 id 顺序，
+不写 localStorage）：切换标签、修改搜索词或清除筛选后回到原有顺序，再点一次按钮可以重新随机。
+侧边栏的标签顺序不受影响。
 
 网址下方还会展示书签所在文件夹的完整路径（例如 `书签栏 / 开发 / 前端`），
 包含顶层书签文件夹、跳过最外层的合成根节点，空标题文件夹显示为 `（未命名文件夹）`。

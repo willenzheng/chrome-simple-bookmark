@@ -239,6 +239,16 @@ export function groupTagsByInitial(
   return groups
 }
 
+/** Fisher–Yates 洗牌：返回打乱后的新数组，不修改入参 */
+export function shuffleList<T>(items: readonly T[]): T[] {
+  const shuffled = [...items]
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+  }
+  return shuffled
+}
+
 export interface FilterOptions {
   selectedTags: readonly string[]
   searchQuery: string

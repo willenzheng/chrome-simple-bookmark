@@ -23,6 +23,7 @@ import {
   countTags,
   filterBookmarks,
   isBookmarksApiAvailable,
+  shuffleList,
   UNTAGGED_TAG,
   type BookmarkItem,
 } from '@/lib/bookmarks'
@@ -70,6 +71,8 @@ export function App() {
   const [deletingBookmark, setDeletingBookmark] =
     useState<BookmarkItem | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** 顶栏「随机排序」点下时记下的当前结果顺序；null 表示浏览器原顺序 */
+  const [shuffledIds, setShuffledIds] = useState<string[] | null>(null)
 
   const tags = useMemo(() => countTags(bookmarks), [bookmarks])
   const untaggedCount = useMemo(
@@ -82,23 +85,36 @@ export function App() {
     [bookmarks, selectedTags, searchQuery],
   )
 
+  // 把「随机排序」记下的 id 顺序套在当前筛选结果上；筛选结果本身变了，
+  // id 不再匹配的书签保持原顺序跟在后面
+  const orderedFiltered = useMemo(() => {
+    if (!shuffledIds) return filtered
+    const rank = new Map(shuffledIds.map((id, index) => [id, index]))
+    return [...filtered].sort(
+      (a, b) =>
+        (rank.get(a.id) ?? Number.POSITIVE_INFINITY) -
+        (rank.get(b.id) ?? Number.POSITIVE_INFINITY),
+    )
+  }, [filtered, shuffledIds])
+
   const filterKey = `${selectedTags.join('\u0000')}\u0000${searchQuery}`
 
   // 筛选 / 搜索条件变了就清空已选：旧选择里有些书签可能已经看不到了
   const [lastFilterKey, setLastFilterKey] = useState(filterKey)
   if (lastFilterKey !== filterKey) {
     setLastFilterKey(filterKey)
+    if (shuffledIds) setShuffledIds(null)
     if (selectedIds.size > 0) setSelectedIds(new Set())
     if (bulkTagDialogOpen) setBulkTagDialogOpen(false)
   }
 
   const selectedBookmarks = useMemo(
-    () => filtered.filter((bookmark) => selectedIds.has(bookmark.id)),
-    [filtered, selectedIds],
+    () => orderedFiltered.filter((bookmark) => selectedIds.has(bookmark.id)),
+    [orderedFiltered, selectedIds],
   )
   const allSelected =
-    filtered.length > 0 &&
-    filtered.every((bookmark) => selectedIds.has(bookmark.id))
+    orderedFiltered.length > 0 &&
+    orderedFiltered.every((bookmark) => selectedIds.has(bookmark.id))
 
   /** 批量加标签对话框里的已有标签建议（附带已选书签里有几个已经带它） */
   const bulkTagSuggestions = useMemo(() => {
@@ -206,6 +222,23 @@ export function App() {
     setSelecting(true)
   }, [])
 
+  /** 顶栏「随机排序」：把当前筛选 / 搜索结果随机打乱一次 */
+  const handleShuffle = useCallback(() => {
+    setShuffledIds((previous) => {
+      const ids = filtered.map((bookmark) => bookmark.id)
+      const next = shuffleList(ids)
+      const before = previous ?? ids
+      if (
+        next.length > 1 &&
+        next.every((id, index) => id === before[index])
+      ) {
+        // 洗牌结果和当前顺序一样（短列表概率不低）：交换前两个，保证点了有变化
+        ;[next[0], next[1]] = [next[1], next[0]]
+      }
+      return next
+    })
+  }, [filtered])
+
   const handleToggleSelect = useCallback((bookmark: BookmarkItem) => {
     setSelectedIds((previous) => {
       const next = new Set(previous)
@@ -217,13 +250,13 @@ export function App() {
 
   const handleToggleSelectAll = useCallback(() => {
     setSelectedIds((previous) => {
-      if (filtered.length === 0) return previous
-      if (filtered.every((bookmark) => previous.has(bookmark.id))) {
+      if (orderedFiltered.length === 0) return previous
+      if (orderedFiltered.every((bookmark) => previous.has(bookmark.id))) {
         return new Set()
       }
-      return new Set(filtered.map((bookmark) => bookmark.id))
+      return new Set(orderedFiltered.map((bookmark) => bookmark.id))
     })
-  }, [filtered])
+  }, [orderedFiltered])
 
   const exitSelecting = useCallback(() => {
     setSelecting(false)
@@ -332,6 +365,7 @@ export function App() {
             onStartSelecting={
               !selecting && filtered.length > 0 ? startSelecting : undefined
             }
+            onShuffle={filtered.length > 1 ? handleShuffle : undefined}
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
           />
@@ -347,7 +381,7 @@ export function App() {
             <div className="px-5 pt-3 pb-3">
               <BulkSelectionBar
                 selectedCount={selectedBookmarks.length}
-                totalCount={filtered.length}
+                totalCount={orderedFiltered.length}
                 allSelected={allSelected}
                 onToggleAll={handleToggleSelectAll}
                 onAddTag={() => setBulkTagDialogOpen(true)}
@@ -374,7 +408,7 @@ export function App() {
               </p>
             ) : (
               <BookmarkGrid
-                items={filtered}
+                items={orderedFiltered}
                 tagSuggestions={tags.map((entry) => entry.tag)}
                 emptyHint={
                   searchQuery.trim() || selectedTags.length > 0

@@ -1,4 +1,4 @@
-import { ListChecks, Search, X } from 'lucide-react'
+import { ListChecks, Search, Shuffle, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +13,8 @@ interface AppHeaderProps {
   onClearFilter?: () => void
   /** 当前筛选结果非空且不在批量选择模式时传入：显示批量选择入口 */
   onStartSelecting?: () => void
+  /** 当前筛选结果多于一条时传入：显示「随机排序」按钮 */
+  onShuffle?: () => void
   searchQuery: string
   onSearchChange: (value: string) => void
 }
@@ -22,6 +24,7 @@ export function AppHeader({
   count,
   onClearFilter,
   onStartSelecting,
+  onShuffle,
   searchQuery,
   onSearchChange,
 }: AppHeaderProps) {
@@ -47,6 +50,19 @@ export function AppHeader({
         <span className="ml-1 shrink-0 text-xs text-muted-foreground tabular-nums">
           {count} 个书签
         </span>
+        {onShuffle && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-xs"
+            onClick={onShuffle}
+            aria-label="随机排序"
+            title="随机排序当前书签"
+            className="shrink-0"
+          >
+            <Shuffle aria-hidden />
+          </Button>
+        )}
         {onStartSelecting && (
           <Button
             type="button"
@@ -62,7 +78,7 @@ export function AppHeader({
         )}
       </div>
 
-      <div className="relative w-64 max-w-[45%] shrink-0">
+      <div className="relative w-64 max-w-[45%] shrink-0 max-sm:max-w-[36%]">
         <Search
           className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden
