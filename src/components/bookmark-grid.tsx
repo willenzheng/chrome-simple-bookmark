@@ -1,5 +1,13 @@
 import { BookmarkX } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { BookmarkCard } from '@/components/bookmark-card'
 import type { BookmarkItem } from '@/lib/bookmarks'
@@ -49,10 +57,14 @@ interface BookmarkGridProps {
   onFilterTag: (tag: string) => void
   onRemoveTag: (bookmark: BookmarkItem, tag: string) => void
   onAddTag: (bookmark: BookmarkItem, tag: string) => void
+  /** 当前不在批量选择模式时传入：在书签右键菜单显示批量选择入口 */
+  onStartSelecting?: (bookmark: BookmarkItem) => void
   /** 批量选择模式：卡片点击变成勾选 */
   selectable: boolean
   selectedIds: ReadonlySet<string>
   onToggleSelect: (bookmark: BookmarkItem) => void
+  /** 拖动选择时把一张卡片设为明确的选中 / 未选中状态 */
+  onSetSelected: (bookmark: BookmarkItem, selected: boolean) => void
 }
 
 export function BookmarkGrid({
@@ -69,15 +81,121 @@ export function BookmarkGrid({
   onFilterTag,
   onRemoveTag,
   onAddTag,
+  onStartSelecting,
   selectable,
   selectedIds,
   onToggleSelect,
+  onSetSelected,
 }: BookmarkGridProps) {
   /* ---- 列数：量自己的宽度，跟着容器走（侧栏可拖宽，不能看视口断点） ---- */
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   const [columns, setColumns] = useState(1)
   // 量完宽度才能恢复滚动位置：量之前是 1 列，内容很高，滚到的位置换个列数就不对了
   const [columnsReady, setColumnsReady] = useState(false)
+
+  /* ---- 批量选择：按住左键拖过卡片时连续选中 / 取消选中 ---- */
+  const dragRef = useRef<{
+    pointerId: number
+    select: boolean
+    start: BookmarkItem
+    visited: Set<string>
+    dragged: boolean
+  } | null>(null)
+  const suppressClickRef = useRef(false)
+  const itemsById = useMemo(
+    () => new Map(items.map((bookmark) => [bookmark.id, bookmark])),
+    [items],
+  )
+
+  const handleGridPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!selectable || event.button !== 0 || event.pointerType !== 'mouse') return
+    const card = (event.target as Element).closest<HTMLElement>(
+      '[data-bookmark-id]',
+    )
+    const id = card?.dataset.bookmarkId
+    const bookmark = id ? itemsById.get(id) : undefined
+    if (!bookmark) return
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      // 从没选中的卡片开始拖就连续选中；从已选中的开始拖就连续取消
+      select: !selectedIds.has(bookmark.id),
+      start: bookmark,
+      visited: new Set([bookmark.id]),
+      dragged: false,
+    }
+  }
+
+  const handleGridClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return
+    suppressClickRef.current = false
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  useEffect(() => {
+    if (!selectable) {
+      dragRef.current = null
+      suppressClickRef.current = false
+      return
+    }
+
+    const bookmarkAt = (x: number, y: number): BookmarkItem | undefined => {
+      const element = document.elementFromPoint(x, y)
+      const card = element?.closest<HTMLElement>('[data-bookmark-id]')
+      const id = card?.dataset.bookmarkId
+      return id ? itemsById.get(id) : undefined
+    }
+
+    const finishDrag = (event: PointerEvent) => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== event.pointerId) return
+      dragRef.current = null
+      if (drag.dragged) {
+        // 拖选后的 click 不能再把卡片切换一次；没有 click 也会在下一轮清掉
+        window.setTimeout(() => {
+          suppressClickRef.current = false
+        }, 0)
+      }
+    }
+
+    const handleWindowPointerMove = (event: PointerEvent) => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== event.pointerId) return
+      // 鼠标在窗口外松开时可能收不到 pointerup：没按着左键就收尾
+      if ((event.buttons & 1) === 0) {
+        finishDrag(event)
+        return
+      }
+
+      const bookmark = bookmarkAt(event.clientX, event.clientY)
+      if (!bookmark || drag.visited.has(bookmark.id)) return
+
+      drag.visited.add(bookmark.id)
+      if (!drag.dragged) {
+        drag.dragged = true
+        suppressClickRef.current = true
+        // 第一次拖到另一张卡片时，把起始卡片也按同一方向处理
+        onSetSelected(drag.start, drag.select)
+      }
+      onSetSelected(bookmark, drag.select)
+    }
+
+    const handleWindowBlur = () => {
+      dragRef.current = null
+    }
+
+    window.addEventListener('pointermove', handleWindowPointerMove)
+    window.addEventListener('pointerup', finishDrag)
+    window.addEventListener('pointercancel', finishDrag)
+    window.addEventListener('blur', handleWindowBlur)
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove)
+      window.removeEventListener('pointerup', finishDrag)
+      window.removeEventListener('pointercancel', finishDrag)
+      window.removeEventListener('blur', handleWindowBlur)
+    }
+  }, [itemsById, onSetSelected, selectable])
 
   useLayoutEffect(() => {
     if (!wrapper) return
@@ -197,7 +315,12 @@ export function BookmarkGrid({
 
   return (
     <>
-      <div ref={setWrapper} className="flex items-start gap-3">
+      <div
+        ref={setWrapper}
+        className="flex items-start gap-3"
+        onPointerDown={handleGridPointerDown}
+        onClickCapture={handleGridClickCapture}
+      >
         {buckets.map((bucket, index) => (
           <div key={index} className="flex min-w-0 flex-1 flex-col gap-3">
             {bucket.map((bookmark) => (
@@ -212,6 +335,7 @@ export function BookmarkGrid({
                 onFilterTag={onFilterTag}
                 onRemoveTag={onRemoveTag}
                 onAddTag={onAddTag}
+                onStartSelecting={onStartSelecting}
                 selectable={selectable}
                 selected={selectedIds.has(bookmark.id)}
                 onToggleSelect={onToggleSelect}

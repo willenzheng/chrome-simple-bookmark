@@ -1,4 +1,12 @@
-import { Check, Copy, ExternalLink, Folder, Pencil, Trash2 } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Folder,
+  ListChecks,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import { type KeyboardEvent, type MouseEvent, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
@@ -27,6 +35,8 @@ interface BookmarkCardProps {
   onFilterTag: (tag: string) => void
   onRemoveTag: (bookmark: BookmarkItem, tag: string) => void
   onAddTag: (bookmark: BookmarkItem, tag: string) => void
+  /** 当前不在批量选择模式时传入：在书签右键菜单显示批量选择入口 */
+  onStartSelecting?: (bookmark: BookmarkItem) => void
   /** 批量选择模式：整张卡片作为一个可勾选项 */
   selectable: boolean
   selected: boolean
@@ -44,6 +54,7 @@ export function BookmarkCard({
   onFilterTag,
   onRemoveTag,
   onAddTag,
+  onStartSelecting,
   selectable,
   selected,
   onToggleSelect,
@@ -124,10 +135,11 @@ export function BookmarkCard({
           tabIndex={selectable ? 0 : undefined}
           onKeyDown={handleCardKeyDown}
           onClick={handleCardClick}
+          data-bookmark-id={bookmark.id}
           className={cn(
             'relative flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground transition-[box-shadow,transform,background-color] duration-150 ease-out hover:shadow-md card-pressed:scale-[0.98] card-pressed:bg-muted card-pressed:shadow-sm',
             selectable &&
-              'outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+              'outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50',
             selected && 'border-primary bg-accent ring-1 ring-primary/40',
           )}
         >
@@ -239,13 +251,19 @@ export function BookmarkCard({
           <ExternalLink aria-hidden />
           新标签页打开
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => onEdit(bookmark)}>
-          <Pencil aria-hidden />
-          编辑书签
-        </ContextMenuItem>
         <ContextMenuItem onSelect={() => void copyUrl()}>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
           复制网址
+        </ContextMenuItem>
+        {onStartSelecting && (
+          <ContextMenuItem onSelect={() => onStartSelecting(bookmark)}>
+            <ListChecks aria-hidden />
+            批量选择
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onSelect={() => onEdit(bookmark)}>
+          <Pencil aria-hidden />
+          编辑书签
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem

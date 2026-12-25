@@ -217,8 +217,8 @@ export function App() {
     [deleteTagGlobally, setSelectedTags, withErrorToast],
   )
 
-  const startSelecting = useCallback(() => {
-    setSelectedIds(new Set())
+  const startSelecting = useCallback((bookmark: BookmarkItem) => {
+    setSelectedIds(new Set([bookmark.id]))
     setSelecting(true)
   }, [])
 
@@ -247,6 +247,20 @@ export function App() {
       return next
     })
   }, [])
+
+  /** 拖动选择时把一张卡片设为明确的选中 / 未选中状态 */
+  const handleSetSelected = useCallback(
+    (bookmark: BookmarkItem, selected: boolean) => {
+      setSelectedIds((previous) => {
+        if (previous.has(bookmark.id) === selected) return previous
+        const next = new Set(previous)
+        if (selected) next.add(bookmark.id)
+        else next.delete(bookmark.id)
+        return next
+      })
+    },
+    [],
+  )
 
   const handleToggleSelectAll = useCallback(() => {
     setSelectedIds((previous) => {
@@ -362,9 +376,6 @@ export function App() {
             onClearFilter={
               selectedTags.length > 0 ? () => setSelectedTags([]) : undefined
             }
-            onStartSelecting={
-              !selecting && filtered.length > 0 ? startSelecting : undefined
-            }
             onShuffle={filtered.length > 1 ? handleShuffle : undefined}
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
@@ -424,11 +435,13 @@ export function App() {
                 onFilterTag={handleFilterTag}
                 onRemoveTag={handleRemoveTag}
                 onAddTag={handleAddTag}
+                onStartSelecting={selecting ? undefined : startSelecting}
                 onEdit={setEditingBookmark}
                 onDelete={setDeletingBookmark}
                 selectable={selecting}
                 selectedIds={selectedIds}
                 onToggleSelect={handleToggleSelect}
+                onSetSelected={handleSetSelected}
               />
             )}
           </div>

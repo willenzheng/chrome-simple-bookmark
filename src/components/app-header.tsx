@@ -1,4 +1,4 @@
-import { ListChecks, Search, Shuffle, X } from 'lucide-react'
+import { Search, Shuffle, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,8 +11,6 @@ interface AppHeaderProps {
   count: number
   /** 有选中的标签时传入：显示清除当前筛选按钮 */
   onClearFilter?: () => void
-  /** 当前筛选结果非空且不在批量选择模式时传入：显示批量选择入口 */
-  onStartSelecting?: () => void
   /** 当前筛选结果多于一条时传入：显示「随机排序」按钮 */
   onShuffle?: () => void
   searchQuery: string
@@ -23,7 +21,6 @@ export function AppHeader({
   title,
   count,
   onClearFilter,
-  onStartSelecting,
   onShuffle,
   searchQuery,
   onSearchChange,
@@ -61,19 +58,6 @@ export function AppHeader({
             className="shrink-0"
           >
             <Shuffle aria-hidden />
-          </Button>
-        )}
-        {onStartSelecting && (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-xs"
-            onClick={onStartSelecting}
-            aria-label="批量选择"
-            title="批量选择：批量选中书签并添加标签"
-            className="shrink-0"
-          >
-            <ListChecks aria-hidden />
           </Button>
         )}
       </div>
